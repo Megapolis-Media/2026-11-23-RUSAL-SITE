@@ -180,6 +180,14 @@ body:has(.broadcast-controls) { padding-block-end: calc(var(--broadcast-space) +
   --opening-block: calc(var(--opening-side) * 941 / 1671);
 }
 .broadcast-table { width: 100%; height: auto; }
+.broadcast-phone-portraits {
+  position: absolute;
+  left: 62.05865%;
+  top: 23.06057%;
+  width: 10.17355%;
+  height: auto;
+  pointer-events: none;
+}
 .table-scene { position: relative; }
 .table-hotspots { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .table-object {
