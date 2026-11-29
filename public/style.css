@@ -385,9 +385,9 @@ textarea { resize: vertical; }
 }
 .chat .chat-ornament {
   inset: clamp(.35rem, 1vw, .7rem);
-  color: #876338;
+  color: #a15d1b;
 }
-.chat-ornament .paper-corner { width: clamp(1.25rem, 2.75vw, 2.5rem); }
+.chat-ornament .paper-corner { width: clamp(1.625rem, 4vw, 3.5rem); }
 .chat-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -398,16 +398,18 @@ textarea { resize: vertical; }
 .chat-heading {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: clamp(.75rem, 2vw, 1.75rem);
 }
 .chat-heading h2 {
   flex: none;
-  font: 400 clamp(2.45rem, 5.4vw, 4.4rem)/1.06 "Great Vibes", var(--serif);
+  font: 400 clamp(3rem, 7.8vw, 6.75rem)/1.06 "Great Vibes", var(--serif);
   letter-spacing: 0;
 }
 .chat-heading p {
   font-size: clamp(.875rem, 1.45vw, 1.125rem);
   line-height: 1.35;
+  text-align: end;
 }
 .chat-window { display: grid; grid-template-rows: 1fr auto; border: 1px solid #aabed3; border-radius: 12px; background: #eaf2fa; }
 .chat-feed { overflow: hidden; }
