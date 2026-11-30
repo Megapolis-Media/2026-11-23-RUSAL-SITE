@@ -368,8 +368,18 @@ textarea { resize: vertical; }
   }
 }
 @keyframes train-pass { to { transform: translateX(-50%); } }
-.prediction-trigger { position: absolute; left: 9%; bottom: 7%; min-height: 44px; padding: .45rem .75rem; border: 1px solid #f4d4a1; border-radius: 7px; background: #101a2b; color: #fff7e8; opacity: 0; }
-.prediction-trigger:focus-visible { opacity: 1; pointer-events: auto; }
+.prediction-trigger {
+  position: absolute;
+  inset-inline: 8% 10.5%;
+  bottom: 24.7%;
+  height: 7.6cqw;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  pointer-events: none;
+}
+.prediction-trigger:focus-visible { outline-offset: -2px; }
 @media (max-width: 520px) {
   .prediction-instruction { font-size: min(.6875rem, 2.85cqw); }
 }
@@ -629,6 +639,8 @@ body:has(.scene-dialog[open]) { overflow: hidden; }
   .hero-playback:hover::after { background: #101a2b; }
   .video { width: 80%; top: 48%; }
   .carriage-panel { padding: 1.15rem; }
+  .chat-heading { flex-direction: column; align-items: flex-start; gap: .4rem; }
+  .chat-heading p { text-align: start; }
   .chat-pages { display: none; }
   .chat-feed-body { min-height: 11rem; padding: .55rem .65rem; }
   .messages { gap: .375rem; overflow: clip; }

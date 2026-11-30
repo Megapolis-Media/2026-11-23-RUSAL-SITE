@@ -1,0 +1,46 @@
+body.railway-preview { background: var(--night); isolation: isolate; position: relative; }
+.railway-track { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.railway-layer { position: absolute; inset: 0 0 auto; z-index: -1; pointer-events: none; }
+.railway-layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.railway-preview :is(#main, #top.header, .hero, .footer) { background: transparent; }
+
+.railway-preview :is(.scenery, .carriage-deck) {
+  width: min(1270px, calc(100% - 2 * clamp(60px, 10vw, 150px)));
+}
+.railway-preview .carriage-deck {
+  gap: clamp(76px, 13svh, 122px);
+  padding-block: clamp(76px, 13svh, 122px) 22px;
+}
+.railway-preview .footer-inner { padding-block-start: clamp(75px, 13svh, 115px); }
+.railway-preview [data-wagon-motion] {
+  min-height: 0;
+  padding-block: 0;
+  --wagon-lift: 0px;
+}
+.railway-preview [data-wagon-motion] > .carriage-frame {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+.railway-preview [data-wagon-motion]:not([data-wagon-stopped]) > .carriage-frame { --door-travel: 0%; }
+
+@media (max-width: 660px) {
+  .railway-preview :is(.scenery, .carriage-deck) {
+    width: calc(100% - 2 * clamp(28px, 9vw, 54px));
+  }
+  .railway-preview .carriage-deck { gap: clamp(52px, 10svh, 84px); padding-block-start: clamp(52px, 10svh, 84px); }
+  .railway-preview .footer-inner { padding-block-start: clamp(60px, 9svh, 84px); }
+}
+
+
+.site-snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+.railway-preview #top.header { z-index: 4; }
+.railway-preview .carriage:is([data-wagon-stopped]:not([data-wagon-closing]), [data-doors-open]) { z-index: 4; }

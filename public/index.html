@@ -9,9 +9,15 @@
   <link rel="icon" href="/assets/rusal.png" type="image/png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/carriage-motion.css">
+  <link rel="stylesheet" href="/railway-preview.css">
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/railway-preview.js"></script>
+  <script type="module" src="/snow.js"></script>
 </head>
-<body>
+<body class="railway-preview">
+  <svg class="railway-track" aria-hidden="true"></svg>
+  <div class="railway-layer" aria-hidden="true"><canvas></canvas></div>
+  <canvas class="site-snow" aria-hidden="true"></canvas>
   <a class="skip" href="#main">К содержимому</a>
   <header class="header" id="top">
     <div class="wrap header-inner">
@@ -86,7 +92,7 @@
             <p class="prediction-instruction">Нажми на вагон,<br>получи предсказание<br>на следующий год</p>
             <div class="prediction-rail">
               <div class="prediction-train" id="prediction-train" aria-hidden="true"></div>
-              <button class="prediction-trigger" id="prediction-trigger" type="button" aria-haspopup="dialog" aria-controls="fortune">Получить предсказание</button>
+              <button class="prediction-trigger" id="prediction-trigger" type="button" aria-haspopup="dialog" aria-controls="fortune" aria-label="Получить предсказание"></button>
             </div>
             <img class="prediction-window" src="/assets/prediction-frame.png" alt="" width="2304" height="1152" loading="lazy" decoding="async">
           </div>
