@@ -1,36 +1,10 @@
-const carriageCount = 7
-const maxWagonsPerPass = 2.5
-
 export function initCarriageMotion(section) {
   section.dataset.wagonMotion = ''
-
-  const scenery = document.createElement('div')
-  scenery.className = 'express-wagon-scenery'
-  scenery.setAttribute('aria-hidden', 'true')
-  const track = document.createElement('div')
-  track.className = 'express-wagon-track'
-  for (let index = 0; index < carriageCount; index += 1) {
-    const carriage = document.createElement('div')
-    carriage.className = 'express-wagon-car'
-    const car = new Image()
-    car.src = '/assets/express-carriage.webp'
-    car.alt = ''
-    car.draggable = false
-    carriage.append(car)
-    track.append(carriage)
-  }
-  const camera = document.createElement('div')
-  camera.className = 'express-wagon-camera'
-  camera.append(track)
-  scenery.append(camera)
-  section.prepend(scenery)
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const mobile = matchMedia('(max-width: 660px)')
   const frame = section.querySelector('.carriage-frame')
   const otherSections = [...section.parentElement.children].filter(item => item !== section && item.matches('.carriage'))
-  const predictionTrain = section.querySelector('.prediction-train')
-  const wagonsPerConsist = predictionTrain?.firstElementChild?.children.length
   let previousScroll = scrollY
   let animationFrame = 0
   let inStopZone = false
@@ -89,15 +63,6 @@ export function initCarriageMotion(section) {
         schedule()
       }, reducedMotion.matches ? 0 : 640)
     }
-
-    // Shared scroll scale: every wagon moves the same fraction of its length per scroll pixel.
-    const limit = maxWagonsPerPass / 2
-    const travel = reducedMotion.matches ? 0 : Math.max(-limit, Math.min(limit, centerOffset / Math.max(1, innerHeight * .8)))
-    const phase = ((travel % 1) + 1) % 1
-    track.style.transform = `translate3d(${-(carriageCount / 2 + phase) / carriageCount * 100}%, -50%, 0)`
-    if (wagonsPerConsist) {
-      predictionTrain.style.transform = `translateX(${-(limit + travel) * 50 / wagonsPerConsist}%)`
-    }
   }
 
   function schedule() {
@@ -127,9 +92,8 @@ export function initCarriageMotion(section) {
     delete section.dataset.wagonStopped
     delete section.dataset.wagonClosing
     section.removeAttribute('data-intro-glow')
-    track.style.removeProperty('transform')
-    predictionTrain?.style.removeProperty('transform')
     frame.style.removeProperty('--door-travel')
+    section.removeAttribute('data-doors-open')
     schedule()
   })
   new ResizeObserver(() => {
@@ -155,6 +119,7 @@ function updateMobileDoors(section, frame, reducedMotion) {
   const progress = inOpeningZone ? (reducedMotion ? 1 : Math.min(1, opening, closing)) : 0
   const travel = progress * progress * (3 - 2 * progress) * 100
   frame.style.setProperty('--door-travel', `${travel.toFixed(2)}%`)
+  section.toggleAttribute('data-doors-open', progress >= .995)
 
   if (isChat) return
   if (!visible || progress < .1 || reducedMotion) section.removeAttribute('data-intro-glow')

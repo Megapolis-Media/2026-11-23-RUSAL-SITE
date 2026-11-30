@@ -9,9 +9,15 @@
   <link rel="icon" href="/assets/rusal.png" type="image/png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/carriage-motion.css">
+  <link rel="stylesheet" href="/railway-preview.css">
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/railway-preview.js"></script>
+  <script type="module" src="/snow.js"></script>
 </head>
-<body>
+<body class="railway-preview">
+  <svg class="railway-track" aria-hidden="true"></svg>
+  <div class="railway-layer" aria-hidden="true"><canvas></canvas></div>
+  <canvas class="site-snow" aria-hidden="true"></canvas>
   <a class="skip" href="#main">К содержимому</a>
   <header class="header" id="top">
     <div class="wrap header-inner">
@@ -55,6 +61,7 @@
         <div class="carriage-frame carriage-frame--table carriage-frame--fit-doors">
           <div class="table-scene" id="announce-panel">
             <img class="broadcast-table" src="/assets/holiday-broadcast-table-invitation.webp?v=4" width="3342" height="1882" alt="Новогодний стол в купе с радио, телефоном, открыткой и счастливым билетом." loading="lazy" decoding="async">
+            <img class="broadcast-phone-portraits" src="/assets/rusal-phone-uniform-portraits.webp" width="340" height="385" alt="" loading="lazy" decoding="async">
             <div class="table-hotspots">
               <div class="table-object table-object--radio">
                 <span class="table-object-glow" aria-hidden="true"></span>
@@ -85,7 +92,7 @@
             <p class="prediction-instruction">Нажми на вагон,<br>получи предсказание<br>на следующий год</p>
             <div class="prediction-rail">
               <div class="prediction-train" id="prediction-train" aria-hidden="true"></div>
-              <button class="prediction-trigger" id="prediction-trigger" type="button" aria-haspopup="dialog" aria-controls="fortune">Получить предсказание</button>
+              <button class="prediction-trigger" id="prediction-trigger" type="button" aria-haspopup="dialog" aria-controls="fortune" aria-label="Получить предсказание"></button>
             </div>
             <img class="prediction-window" src="/assets/prediction-frame.png" alt="" width="2304" height="1152" loading="lazy" decoding="async">
           </div>
@@ -95,9 +102,16 @@
       <section class="carriage chat" id="chat" aria-labelledby="chat-title">
         <div class="carriage-frame carriage-frame--chat carriage-frame--fit-doors">
           <div class="carriage-panel" id="chat-panel" role="group" aria-labelledby="chat-title">
+            <div class="paper-frame chat-ornament" aria-hidden="true">
+              <span class="paper-corner"></span>
+              <span class="paper-corner"></span>
+              <span class="paper-corner"></span>
+              <span class="paper-corner"></span>
+            </div>
             <div class="chat-stack">
               <header class="chat-heading">
-                <h2 id="chat-title">Чат эфира</h2>
+                <h2 id="chat-title">Чат</h2>
+                <p>Передавайте приветы, поздравления коллегам, делитесь новогодним настроением!</p>
               </header>
               <div class="chat-window">
                 <section class="chat-feed" aria-labelledby="chat-feed-title">
@@ -178,9 +192,9 @@
     </div>
     <div class="scene-dialog-content">
       <h2 id="announce-title">Новогодний экспресс <span class="postcard-brand">Русал fm</span> отправляется в путь!</h2>
-      <p>Приглашаем вас в волшебное путешествие — из 2026-го в 2027-й, полное тёплых встреч, душевных историй и праздничных чудес!</p>
-      <p>Вместе мы сделаем остановки на самых важных станциях уходящего года, вспомним яркие корпоративные события, пообщаемся с лидерами компании и узнаем, какие удивительные маршруты ждут нас впереди.</p>
-      <p>А ещё в нашем уютном купе будут звучать любимые песни в исполнении дорогих коллег.</p>
+      <p>Приглашаем вас в волшебное путешествие — из 2026-го в 2027-й,<br> полное тёплых встреч, душевных историй и праздничных чудес!</p>
+      <p>Вместе мы сделаем остановки на самых важных станциях уходящего года, вспомним яркие корпоративные события, пообщаемся с лидерами компании<br> и&nbsp;узнаем, какие удивительные маршруты ждут нас впереди.</p>
+      <p>А ещё в нашем уютном купе будут звучать любимые песни в исполнении<br> дорогих&nbsp;коллег.</p>
       <div class="scene-broadcast-time">
         <div class="scene-broadcast-schedule">
           <p>Не пропустите новогоднюю трансляцию</p>
@@ -200,14 +214,14 @@
     </div>
     <div class="scene-dialog-content">
       <h2 id="scene-ticket-title">Счастливый билет – большая игра на Русал&nbsp;fm!</h2>
-      <p>Внимательно слушайте или смотрите трансляцию от начала и до конца, соберите номера всех счастливых билетов<br> и дозвонитесь по получившемуся номеру в прямой эфир.<br> Кто успеет первым, заберет себе мешок подарков! Удачи!</p>
+      <p>Внимательно слушайте или смотрите трансляцию от начала<br> и&nbsp;до&nbsp;конца, соберите номер счастливого билета целиком,<br> и&nbsp;дозвонитесь по получившемуся номеру в прямой эфир.<br> Кто успеет первым, заберет себе мешок подарков! Удачи!</p>
     </div>
   </dialog>
   <dialog class="scene-dialog scene-dialog--cream" id="scene-music" aria-labelledby="scene-music-title">
     <form method="dialog"><button type="submit" class="close" aria-label="Закрыть музыкальную заявку" autofocus>×</button></form>
     <div class="scene-dialog-content">
       <h2 id="scene-music-title">Музыкальный проводник</h2>
-      <p>Оставляйте свои музыкальные заявки. Самые популярные песни попадут в праздничный плейлист.</p>
+      <p>Оставляйте свои музыкальные заявки. Самые популярные песни попадут<br> в&nbsp;праздничный плейлист.</p>
       <form class="track-form" id="music-form">
         <label for="song">Название песни и исполнитель</label>
         <input id="song" name="song" required maxlength="200" placeholder="Название песни — исполнитель" disabled>
@@ -220,8 +234,8 @@
     <form method="dialog"><button type="submit" class="close" aria-label="Закрыть марафон поздравлений" autofocus>×</button></form>
     <div class="scene-dialog-content">
       <h2 id="scene-greetings-title">Марафон экспресс-поздравлений!</h2>
-      <p>Запишите видеокружок с тёплыми новогодними пожеланиями для коллег и отправьте его на номер РУСАЛ FM в MAX <strong>до 18 декабря включительно</strong>.</p>
-      <p>Ваши видеоприветы отправятся в путешествие по городам РУСАЛа и станут частью нашего новогоднего эфира. А самые яркие и душевные видео мы отметим подарками!</p>
+      <p>Запишите видеокружок с тёплыми новогодними пожеланиями для коллег<br> и&nbsp;отправьте его на номер РУСАЛ FM в MAX <strong>до 18 декабря включительно</strong>.</p>
+      <p>Ваши видеоприветы отправятся в путешествие по городам РУСАЛа и станут частью нашего новогоднего эфира. А самые яркие и душевные видео<br> мы&nbsp;отметим подарками!</p>
       <a data-max class="button" id="max-send" hidden>Отправить видеопоздравление</a>
       <p id="max-closed" hidden>Приём видеопоздравлений завершён</p>
     </div>

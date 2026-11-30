@@ -351,7 +351,6 @@ function initPredictionTrain() {
   }
   train.addEventListener('click', openFortune)
   trigger.addEventListener('click', openFortune)
-  fortune.addEventListener('close', () => trigger.focus({ preventScroll: true }))
 }
 fortune.addEventListener('click', event => {
   if (event.target !== fortune) return
