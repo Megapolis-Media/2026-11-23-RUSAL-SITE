@@ -10,6 +10,7 @@ const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'medium',
 })
 const radioDefault = 'https://m5m128.hostingradio.ru:8074/m5m128.mp3'
+const liveVideoDefault = 'https://facecast.net/w/7oc5fe'
 const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src https://facecast.net https://*.facecast.net https://facecast.ru https://*.facecast.ru; media-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'self'"
 const security = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' }
 
@@ -62,8 +63,8 @@ async function config(env, now = Date.now()) {
   return {
     phase, manual, maxOpen: phase !== 'replay' && now < MAX_END, chatOpen, musicOpen,
     consentText, policyUrl, radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
-    videoUrl: phase === 'live' ? facecast(env.FACECAST_EMBED_URL || env.FACECAST_EMBED_CODE)
-      : phase === 'replay' ? facecast(env.FACECAST_RECORDING_URL || env.FACECAST_RECORDING_EMBED_CODE) : '',
+    videoUrl: phase === 'replay' ? facecast(env.FACECAST_RECORDING_URL || env.FACECAST_RECORDING_EMBED_CODE)
+      : facecast(env.FACECAST_EMBED_URL || env.FACECAST_EMBED_CODE || liveVideoDefault),
   }
 }
 
