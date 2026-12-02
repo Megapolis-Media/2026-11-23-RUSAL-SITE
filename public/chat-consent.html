@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Согласие для чата — РУСАЛ FM</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/chat-consent.js"></script>
+</head>
+<body>
+  <header class="header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="На главную"><img src="/assets/rusal.png" alt="РУСАЛ" width="461" height="212"></a>
+      <a href="/#chat">К чату</a>
+    </div>
+  </header>
+  <main class="wrap consent-page">
+    <section class="consent-card" aria-labelledby="consent-title">
+      <h1 id="consent-title">Согласие для чата</h1>
+      <p class="form-status" id="consent-settings-status" role="status"></p>
+      <form class="consent-settings-form" id="consent-login" method="post">
+        <label for="consent-password">Пароль</label>
+        <div class="consent-password-row">
+          <input id="consent-password" name="password" type="password" autocomplete="current-password" maxlength="500" required>
+          <button class="text-button" id="toggle-consent-password" type="button" aria-controls="consent-password">Показать</button>
+        </div>
+        <button class="button" name="login" type="submit">Войти</button>
+      </form>
+      <form class="consent-settings-form" id="consent-editor" method="post" hidden>
+        <label for="edit-consent-text">Текст согласия</label>
+        <textarea id="edit-consent-text" name="consentText" rows="11" maxlength="20000" required></textarea>
+        <label for="edit-policy-url">HTTPS-ссылка на политику</label>
+        <input id="edit-policy-url" name="policyUrl" type="url" maxlength="2048" required>
+        <div class="consent-settings-actions">
+          <button class="button" name="save" type="submit">Сохранить</button>
+          <button class="text-button" id="consent-exit" type="button">Выйти</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -369,6 +369,10 @@ chatDialogClose.addEventListener('click', () => chatDialog.close())
 
 function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
+  if (current.consentVersion && current.consentVersion !== data.consentVersion && chatForm.elements.consent.checked) {
+    chatForm.elements.consent.checked = false
+    if (chatDialog.open) showStatus('chat-dialog-status', 'Текст согласия обновился. Проверьте его и подтвердите ещё раз.')
+  }
   current = data
   watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть запись' : 'Смотреть эфир'
   for (const section of document.querySelectorAll('[data-promo]')) section.hidden = data.phase === 'replay'
@@ -601,6 +605,7 @@ handleForm(chatForm, 'chat', 'chatOpen', 'chat-status', (form, id) => {
   data.set('first', first)
   data.set('last', last)
   data.set('company', company)
+  data.set('consentVersion', current.consentVersion)
   const photo = data.get('photo')
   if (!photo.size) data.delete('photo')
   else {
