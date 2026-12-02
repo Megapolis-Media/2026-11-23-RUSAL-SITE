@@ -19,7 +19,7 @@ async function adminApi(path, options) {
 function renderMessage(message) {
   const item = document.createElement('li')
   const author = document.createElement('strong')
-  author.textContent = [message.first, message.last, message.company].join(' · ')
+  author.textContent = [message.first, message.last, message.company].filter(Boolean).join(' · ')
   const text = document.createElement('p')
   text.textContent = message.message
   item.append(author, text)
@@ -34,7 +34,8 @@ function renderMessage(message) {
   remove.className = 'text-button'
   remove.textContent = 'Удалить сообщение'
   remove.addEventListener('click', async () => {
-    if (!window.confirm('Удалить сообщение и прикреплённое фото?')) return
+    const prompt = message.photo ? 'Удалить сообщение и прикреплённое фото?' : 'Удалить сообщение?'
+    if (!window.confirm(prompt)) return
     remove.disabled = true
     try {
       await adminApi('chat/' + message.id, { method: 'DELETE' })
