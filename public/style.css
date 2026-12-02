@@ -332,17 +332,8 @@ textarea { resize: vertical; }
   font-weight: 400;
   line-height: 1.28;
   text-align: left;
-  white-space: nowrap;
   text-shadow: 0 1px 5px #07101d;
   pointer-events: none;
-}
-@media (width > 660px) {
-  .prediction-instruction {
-    color: #d9eaff;
-    font-family: "Great Vibes", var(--serif);
-    font-size: min(3.5cqw, 2.75rem);
-    line-height: 1.13;
-  }
 }
 .prediction-window { z-index: 2; pointer-events: none; }
 .prediction-rail { position: absolute; inset: 0; z-index: 1; clip-path: inset(0 9.5% 0 7.1%); pointer-events: none; }
@@ -381,7 +372,7 @@ textarea { resize: vertical; }
 }
 .prediction-trigger:focus-visible { outline-offset: -2px; }
 @media (max-width: 520px) {
-  .prediction-instruction { font-size: min(.6875rem, 2.85cqw); }
+  .prediction-instruction { font-size: min(.6875rem, 2.45cqw); }
 }
 @media (prefers-reduced-motion: reduce) {
   .prediction-train { animation: none; }
@@ -517,10 +508,10 @@ body:has(.scene-dialog[open]) { overflow: hidden; }
   padding: 3.5rem clamp(1.35rem, 5vw, 3.25rem) clamp(1.6rem, 4vw, 2.55rem);
 }
 .scene-dialog h2 {
-  font-family: "Great Vibes", var(--serif);
-  font-size: clamp(2.35rem, 6vw, 3.8rem);
-  font-weight: 400;
-  line-height: 1.03;
+  font-family: var(--sans);
+  font-size: clamp(1.45rem, 4vw, 2.5rem);
+  font-weight: 750;
+  line-height: 1.15;
   letter-spacing: 0;
   color: var(--red-dark);
 }
@@ -533,7 +524,7 @@ body:has(.scene-dialog[open]) { overflow: hidden; }
   font-size: .965rem;
   line-height: 1.48;
 }
-.scene-dialog--postcard h2 { padding-inline-end: 1.6rem; color: #eab674; font-size: clamp(1.9rem, 4.8vw, 3.25rem); }
+.scene-dialog--postcard h2 { padding-inline-end: 1.6rem; color: #eab674; font-size: clamp(1.55rem, 3.8vw, 2.55rem); }
 .scene-dialog--postcard .scene-dialog-content > p { margin-top: .55rem; }
 .postcard-brand { white-space: nowrap; }
 .scene-dialog--postcard .close { top: .95rem; right: 1.25rem; background: #332d3b; color: #f1c888; }
@@ -552,7 +543,7 @@ body:has(.scene-dialog[open]) { overflow: hidden; }
     radial-gradient(circle at left center, transparent 4px, #000 4.75px) left top / 51% 13px repeat-y,
     radial-gradient(circle at right center, transparent 4px, #000 4.75px) right top / 51% 13px repeat-y;
 }
-.scene-dialog--ticket h2 { font-size: clamp(2rem, 5.5vw, 3.35rem); }
+.scene-dialog--ticket h2 { font-size: clamp(1.45rem, 3.8vw, 2.3rem); }
 .scene-dialog--ticket .scene-dialog-content {
   padding: 3.7rem clamp(2rem, 6vw, 3.35rem) clamp(2.9rem, calc(5vw + .45rem), 3.45rem);
 }
@@ -604,7 +595,7 @@ body:has(.scene-dialog[open]) { overflow: hidden; }
     font-size: clamp(.67rem, min(2.46dvh, 3.9vw), .875rem);
     line-height: 1.32;
   }
-  .scene-dialog--postcard h2 { padding-inline-end: 0; font-size: clamp(1.13rem, min(4.25dvh, 6.6vw), 1.65rem); line-height: 1.05; }
+  .scene-dialog--postcard h2 { padding-inline-end: 0; font-size: clamp(1.05rem, min(3.55dvh, 5vw), 1.6rem); }
   .scene-dialog--postcard .scene-dialog-content > p { margin-top: .55rem; }
   .scene-dialog--postcard .scene-broadcast-time { margin-top: .6rem; }
   .scene-dialog--postcard .scene-broadcast-schedule { gap: .25rem; }
