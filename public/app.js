@@ -23,6 +23,9 @@ const fortune = get('fortune')
 const chatForm = get('chat-form')
 const chatClosed = 'Отправка сообщений временно закрыта.'
 const mobileChat = matchMedia('(max-width: 660px)')
+const chatDialog = get('chat-details')
+const chatDialogClose = get('chat-details-close')
+const chatContinue = get('chat-continue')
 const musicForm = get('music-form')
 let current = {}
 let radioSource = defaultRadio
@@ -346,18 +349,42 @@ watchBroadcast.addEventListener('click', () => {
 
 function setForm(form, enabled) {
   for (const field of form.querySelectorAll('input, textarea, button')) {
+    if (field === chatDialogClose) continue
     field.disabled = !enabled || (field.matches('button') && form.dataset.busy === 'true')
   }
 }
 
+setForm(chatForm, current.chatOpen)
+chatContinue.addEventListener('click', () => {
+  if (!chatForm.elements.message.reportValidity()) return
+  if (!chatForm.elements.message.value.trim()) {
+    showStatus('chat-status', 'Введите сообщение.', true)
+    return
+  }
+  showStatus('chat-status', '')
+  showStatus('chat-dialog-status', '')
+  chatDialog.showModal()
+})
+chatDialogClose.addEventListener('click', () => chatDialog.close())
+
 function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
+  if (current.consentVersion && current.consentVersion !== data.consentVersion && chatForm.elements.consent.checked) {
+    chatForm.elements.consent.checked = false
+    if (chatDialog.open) showStatus('chat-dialog-status', 'Текст согласия обновился. Проверьте его и подтвердите ещё раз.')
+  }
   current = data
   watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть запись' : 'Смотреть эфир'
   for (const section of document.querySelectorAll('[data-promo]')) section.hidden = data.phase === 'replay'
   get('max-send').hidden = !data.maxOpen
   get('max-closed').hidden = data.maxOpen
   radioSource = data.radioUrl || defaultRadio
+  get('consent-text').textContent = data.consentText || ''
+  get('consent-text').hidden = !data.consentText
+  const policyLink = get('policy-link')
+  policyLink.hidden = !data.policyUrl
+  if (data.policyUrl) policyLink.href = data.policyUrl
+  else policyLink.removeAttribute('href')
   setForm(chatForm, data.chatOpen)
   const chatStatus = get('chat-status')
   if (!data.chatOpen && chatStatus.textContent !== chatClosed) showStatus('chat-status', chatClosed)
@@ -522,12 +549,14 @@ function handleForm(form, route, allowed, status, build, success) {
     if (!current[allowed] || form.dataset.busy === 'true') return
     requestId ||= crypto.randomUUID()
     form.dataset.busy = 'true'
+    const feedback = () => form === chatForm && chatDialog.open ? 'chat-dialog-status' : status
     setForm(form, true)
-    showStatus(status, 'Отправляем…')
+    showStatus(feedback(), 'Отправляем…')
     try {
       await api(route, { method: 'POST', body: build(form, requestId) })
       requestId = undefined
       form.reset()
+      if (form === chatForm && chatDialog.open) chatDialog.close()
       showStatus(status, success)
       if (route === 'chat') {
         feedPages.length = 1
@@ -535,7 +564,7 @@ function handleForm(form, route, allowed, status, build, success) {
         await refreshMessages()
       }
     } catch (error) {
-      showStatus(status, error.message, true)
+      showStatus(feedback(), error.message, true)
     } finally {
       form.dataset.busy = 'false'
       setForm(form, current[allowed])
@@ -548,12 +577,44 @@ handleForm(musicForm, 'music', 'musicOpen', 'music-status', (form, id) => {
   return new URLSearchParams({ song, id })
 }, 'Заявка отправлена.')
 
+const chatPhoto = get('chat-photo')
+function showChatPhoto(file) {
+  get('chat-attached-file').hidden = !file
+  get('chat-file-name').textContent = file?.name || ''
+}
+chatPhoto.addEventListener('change', () => showChatPhoto(chatPhoto.files[0]))
+chatForm.addEventListener('reset', () => showChatPhoto())
+get('chat-remove-photo').addEventListener('click', () => {
+  chatPhoto.value = ''
+  showChatPhoto()
+  chatPhoto.dispatchEvent(new Event('input', { bubbles: true }))
+  chatPhoto.focus()
+})
+
 handleForm(chatForm, 'chat', 'chatOpen', 'chat-status', (form, id) => {
-  const name = form.elements.name.value.trim()
-  const message = form.elements.message.value.trim()
-  if (!name || !message) throw Error('Укажите имя и напишите сообщение.')
-  return new URLSearchParams({ name, message, id })
-}, 'Сообщение отправлено.')
+  const data = new FormData(form)
+  const fullName = String(data.get('fullName') ?? '').trim()
+  const [first, ...rest] = fullName.split(/\s+/)
+  const last = rest.join(' ')
+  const company = String(data.get('company') ?? '').trim()
+  if (!first || !last || !company || first.length > 70 || last.length > 70 || company.length > 150) {
+    throw Error('Укажите имя, фамилию и предприятие.')
+  }
+  if (!String(data.get('message')).trim()) throw Error('Введите сообщение.')
+  data.delete('fullName')
+  data.set('first', first)
+  data.set('last', last)
+  data.set('company', company)
+  data.set('consentVersion', current.consentVersion)
+  const photo = data.get('photo')
+  if (!photo.size) data.delete('photo')
+  else {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type)) throw Error('Загрузите фото в формате JPG, PNG или WebP.')
+    if (photo.size > 5 * 1024 * 1024) throw Error('Размер фото превышает 5 МБ.')
+  }
+  data.set('id', id)
+  return data
+}, '')
 
 initHeroMotion()
 initPredictionTrain()

@@ -1,6 +1,8 @@
 const LIVE = Date.parse('2026-12-23T08:00:00+03:00')
 const REPLAY = Date.parse('2026-12-23T12:00:00+03:00')
 const MAX_END = Date.parse('2026-12-19T00:00:00+03:00')
+const MAX_PHOTO = 5 * 1024 * 1024
+const CHUNK_BYTES = 512 * 1024
 const PAGE_SIZE = 30
 const moods = new Set(['auto', 'before', 'live', 'replay'])
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
@@ -53,12 +55,19 @@ async function config(env, now = Date.now()) {
   const manual = saved.phase || env.BROADCAST_PHASE || 'auto'
   const automatic = now >= REPLAY ? 'replay' : now >= LIVE ? 'live' : 'before'
   const phase = moods.has(manual) && manual !== 'auto' ? manual : automatic
-  const chatOpen = Boolean(env.DB && saved.chat !== 'closed' && env.CHAT_ENABLED !== 'false')
+  const storedConsent = saved.chat_consent ?? null
+  const consent = storedConsent ? JSON.parse(storedConsent) : {
+    text: env.CHAT_CONSENT_TEXT || '', policyUrl: env.CHAT_POLICY_URL || '', version: env.CHAT_CONSENT_VERSION || '',
+  }
+  const policyUrl = httpsUrl(consent.policyUrl)?.href || ''
+  const consentText = consent.text.trim()
+  const consentVersion = consent.version
+  const chatOpen = Boolean(env.DB && policyUrl && consentText && consentVersion && saved.chat !== 'closed' && env.CHAT_ENABLED !== 'false')
   const musicClose = Date.parse(env.MUSIC_CLOSE_AT || '')
   const musicOpen = Boolean(env.DB && phase !== 'replay' && env.MUSIC_ENABLED !== 'false' && !(now >= musicClose))
   return {
     phase, manual, maxOpen: phase !== 'replay' && now < MAX_END, chatOpen, musicOpen,
-    radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
+    consentText, consentVersion, policyUrl, storedConsent, radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
     videoUrl: phase === 'replay' ? facecast(env.FACECAST_RECORDING_URL || env.FACECAST_RECORDING_EMBED_CODE)
       : facecast(env.FACECAST_EMBED_URL || env.FACECAST_EMBED_CODE || liveVideoDefault),
   }
@@ -103,8 +112,7 @@ async function digest(text) {
   return Array.from(new Uint8Array(value), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function adminAuthorized(request, env) {
-  const secret = env.ADMIN_TOKEN
+async function passwordAuthorized(request, secret) {
   const authorization = request.headers.get('Authorization') || ''
   if (!secret || authorization.length > 520 || !authorization.startsWith('Bearer ')) return false
   const [expected, actual] = await Promise.all([digest(secret), digest(authorization.slice(7))])
@@ -118,9 +126,8 @@ function visitorKey(request) {
   return request.headers.get('oai-authenticated-user-id') || cookie || request.headers.get('CF-Connecting-IP') || 'local'
 }
 
-async function rateLimit(request, env, route, seconds, now) {
+async function rateLimit(request, env, route, seconds, now, client = visitorKey(request)) {
   const ip = request.headers.get('CF-Connecting-IP') || 'local'
-  const client = visitorKey(request)
   const slot = Math.floor(now / (seconds * 1000))
   const day = Math.floor(now / 86400000)
   const visitor = await digest((env.RATE_SALT || env.ADMIN_TOKEN || '') + ':' + day + ':' + ip + ':' + client)
@@ -151,25 +158,63 @@ async function submitMusic(request, env, now) {
   return json({ ok: true }, 201)
 }
 
+function photoType(bytes) {
+  const starts = (...prefix) => prefix.every((byte, i) => bytes[i] === byte)
+  if (starts(255, 216, 255) && bytes.at(-2) === 255 && bytes.at(-1) === 217) return 'image/jpeg'
+  if (starts(137, 80, 78, 71, 13, 10, 26, 10) && bytes.length >= 33 &&
+      String.fromCharCode(...bytes.slice(12, 16)) === 'IHDR' &&
+      String.fromCharCode(...bytes.slice(-8, -4)) === 'IEND') return 'image/png'
+  if (bytes.length >= 20 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+      String.fromCharCode(...bytes.slice(8, 15)) === 'WEBPVP8' &&
+      new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true) + 8 === bytes.length) return 'image/webp'
+  return ''
+}
+
 async function submitChat(request, env, now) {
-  if (!(await config(env, now)).chatOpen) return fail(403, 'Отправка сообщений временно закрыта.')
-  const data = await formData(request, 16 * 1024)
-  if (!data) return fail(400, 'Проверьте имя и сообщение.')
+  const state = await config(env, now)
+  if (!state.chatOpen) return fail(403, 'Отправка сообщений временно закрыта.')
+  const data = await formData(request, MAX_PHOTO + 64 * 1024)
+  if (!data) return fail(400, 'Проверьте данные формы и размер фотографии.')
   const id = data.get('id')
-  const name = data.has('name')
-    ? field(data, 'name', 141)
-    : [field(data, 'first', 70), field(data, 'last', 70)].filter(Boolean).join(' ')
+  const firstName = field(data, 'first', 70)
+  const lastName = field(data, 'last', 70)
+  const company = field(data, 'company', 150)
   const message = field(data, 'message', 1000)
-  if (!idPattern.test(id) || !name || !message) {
-    return fail(400, 'Укажите имя и напишите сообщение.')
+  if (!idPattern.test(id) || !firstName || !lastName || !company || !message) {
+    return fail(400, 'Заполните имя, фамилию, предприятие и сообщение в пределах указанных размеров.')
   }
-  if (data.has('photo')) return fail(400, 'В чат можно отправить только текст.')
+  if (data.get('consent') !== 'yes') return fail(400, 'Подтвердите согласие на обработку данных.')
   if (await first(env.DB, 'SELECT id FROM messages WHERE id = ?', id)) return json({ ok: true })
+  const acceptedVersion = data.get('consentVersion')
+  if (acceptedVersion !== state.consentVersion && (state.storedConsent || acceptedVersion !== null)) {
+    return fail(409, 'Текст согласия обновился. Проверьте его и подтвердите ещё раз.')
+  }
+  const photo = data.get('photo')
+  let bytes = null
+  let mime = null
+  if (photo !== null) {
+    if (!(photo instanceof File) || !photo.size || photo.size > MAX_PHOTO) return fail(400, 'Размер фотографии должен быть не более 5 МБ.')
+    bytes = new Uint8Array(await photo.arrayBuffer())
+    mime = photoType(bytes)
+    if (!mime || mime !== photo.type) return fail(400, 'Фотография должна быть в формате JPG, PNG или WebP.')
+  }
   if (!await rateLimit(request, env, 'chat', 8, now)) return fail(429, 'Подождите несколько секунд перед отправкой.')
-  const result = await change(env.DB,
-    "INSERT INTO messages (id, first, last, company, message, created, consent_version) VALUES (?, ?, '', '', ?, ?, '') ON CONFLICT(id) DO NOTHING",
-    id, name, message, now)
-  return json({ ok: true }, result.meta.changes ? 201 : 200)
+  const statements = [
+    env.DB.prepare('INSERT INTO messages (id, first, last, company, message, created, consent_version, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, firstName, lastName, company, message, now, state.consentVersion, mime),
+  ]
+  if (bytes) {
+    for (let offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
+      statements.push(env.DB.prepare('INSERT INTO photo_chunks (message_id, part, bytes) VALUES (?, ?, ?)')
+        .bind(id, offset / CHUNK_BYTES, bytes.slice(offset, offset + CHUNK_BYTES).buffer))
+    }
+  }
+  try {
+    await env.DB.batch(statements)
+  } catch (error) {
+    if (!await first(env.DB, 'SELECT id FROM messages WHERE id = ?', id)) throw error
+  }
+  return json({ ok: true }, 201)
 }
 
 async function listChat(env, url) {
@@ -197,15 +242,47 @@ async function readPhoto(env, id) {
 
 const upsert = 'INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value'
 
+async function chatConsentEditor(request, env) {
+  const { method } = request
+  if (method !== 'GET' && method !== 'POST') return fail(405, 'Метод не поддерживается.')
+  const secret = env.CHAT_SETTINGS_PASSWORD
+  if (!secret) return fail(503, 'Пароль для страницы согласия не настроен.')
+  if (!request.headers.get('Authorization')?.startsWith('Bearer ')) return fail(401, 'Введите пароль.')
+  if (!await rateLimit(request, env, 'chat-consent-editor-' + method, 2, Date.now(), 'editor')) {
+    return fail(429, 'Подождите несколько секунд и попробуйте снова.')
+  }
+  if (!await passwordAuthorized(request, secret)) return fail(401, 'Пароль не принят.')
+  const current = await config(env)
+  if (method === 'GET') return json(consentEditorState(current))
+
+  const data = await formData(request, 128 * 1024)
+  const text = data && field(data, 'consentText', 20000)
+  const policyUrl = httpsUrl(data && field(data, 'policyUrl', 2048))?.href
+  if (!text || !policyUrl) return fail(400, 'Введите текст согласия и HTTPS-ссылку на политику.')
+  const conflict = 'Настройки уже изменились. Выйдите и войдите снова перед сохранением.'
+  if (data.get('version') !== current.consentVersion) return fail(409, conflict)
+  if (current.storedConsent && text === current.consentText && policyUrl === current.policyUrl) {
+    return json(consentEditorState(current))
+  }
+  const value = JSON.stringify({ text, policyUrl, version: crypto.randomUUID() })
+  const saved = await change(env.DB, upsert + ' WHERE settings.value = ?', 'chat_consent', value, current.storedConsent)
+  if (!saved.meta.changes) return fail(409, conflict)
+  return json(consentEditorState(await config(env)))
+}
+
+function consentEditorState(state) {
+  return { consentText: state.consentText, policyUrl: state.policyUrl, version: state.consentVersion, chatOpen: state.chatOpen }
+}
+
 async function admin(request, env, url) {
-  if (!await adminAuthorized(request, env)) return fail(401, 'Ключ администратора не принят.')
+  if (!await passwordAuthorized(request, env.ADMIN_TOKEN)) return fail(401, 'Ключ администратора не принят.')
   const { pathname } = url
   if (request.method === 'GET' && pathname === '/api/admin/state') {
     const state = await config(env)
     const cursor = Number(url.searchParams.get('before'))
     const before = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : Number.MAX_SAFE_INTEGER
     const messages = await rows(env.DB, 'SELECT seq, id, first, last, company, message, created, photo FROM messages WHERE seq < ? ORDER BY seq DESC LIMIT ?', before, PAGE_SIZE + 1)
-    return json({ phase: state.manual, chatOpen: state.chatOpen, chatReady: env.CHAT_ENABLED !== 'false', messages: messages.slice(0, PAGE_SIZE), next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null })
+    return json({ phase: state.manual, chatOpen: state.chatOpen, chatReady: Boolean(state.consentText && state.policyUrl && state.consentVersion && env.CHAT_ENABLED !== 'false'), messages: messages.slice(0, PAGE_SIZE), next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null })
   }
   if (request.method === 'GET' && pathname === '/api/admin/music.csv') {
     const items = await rows(env.DB, 'SELECT song, created FROM music ORDER BY created DESC')
@@ -255,7 +332,7 @@ export function createWorker(assetResponse) {
           }
         }
         if (path === '/api/config' && request.method === 'GET') {
-          const { manual, ...publicConfig } = await config(env)
+          const { manual, storedConsent, ...publicConfig } = await config(env)
           const response = json(publicConfig)
           if (!/(?:^|;\s*)rusal_client=[a-f0-9-]{36}(?:;|$)/.test(request.headers.get('Cookie') || '')) {
             const secure = url.protocol === 'https:' ? '; Secure' : ''
@@ -264,6 +341,7 @@ export function createWorker(assetResponse) {
           return response
         }
         if (!env.DB) return fail(503, 'Хранилище временно недоступно.')
+        if (path === '/api/chat-consent') return await chatConsentEditor(request, env)
         if (path.startsWith('/api/admin/')) return await admin(request, env, url)
         if (path === '/api/music' && request.method === 'POST') return await submitMusic(request, env, Date.now())
         if (path === '/api/chat' && request.method === 'POST') return await submitChat(request, env, Date.now())
