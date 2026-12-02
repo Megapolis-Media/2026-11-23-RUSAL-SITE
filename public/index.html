@@ -138,47 +138,18 @@
                   </div>
                 </section>
                 <form id="chat-form" class="chat-form" aria-label="Форма сообщения">
+                  <label class="chat-name-field" for="chat-name">
+                    Имя
+                    <input id="chat-name" name="name" autocomplete="given-name" required maxlength="141" disabled>
+                  </label>
                   <div class="chat-message-field">
                     <label for="chat-message">Сообщение</label>
-                    <div class="chat-message-input">
-                      <textarea id="chat-message" name="message" rows="2" placeholder="Написать в чат" required maxlength="1000"></textarea>
-                      <span class="chat-paperclip" title="Прикрепить фото">
-                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 11-8.4 8.4a4.5 4.5 0 0 1-6.4-6.4l9.2-9.2a3 3 0 0 1 4.2 4.2l-9.2 9.2a1.5 1.5 0 0 1-2.1-2.1l8.4-8.4"/></svg>
-                        <input id="chat-photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-label="Прикрепить фото" aria-describedby="chat-photo-help">
-                      </span>
-                    </div>
-                    <p id="chat-photo-help" class="sr-only">JPG, PNG или WebP, до 5 МБ</p>
-                    <div class="chat-attached-file" id="chat-attached-file" hidden>
-                      <span id="chat-file-name" role="status"></span>
-                      <button class="text-button" id="chat-remove-photo" type="button">Убрать фото</button>
-                    </div>
-                    <button class="button" id="chat-continue" type="button" aria-label="Отправить сообщение" aria-haspopup="dialog" aria-controls="chat-details" disabled>
+                    <textarea id="chat-message" name="message" rows="2" required maxlength="1000" disabled></textarea>
+                    <button class="button" id="chat-send" type="submit" aria-label="Отправить сообщение" disabled>
                       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
                     </button>
                   </div>
                   <p class="form-status" id="chat-status" role="status"></p>
-                  <dialog class="chat-details" id="chat-details" aria-labelledby="chat-details-title">
-                    <div class="chat-details-inner">
-                      <button type="button" class="close" id="chat-details-close" aria-label="Закрыть">×</button>
-                      <h3 id="chat-details-title">Чтобы написать в чат, введите свои данные</h3>
-                      <label>Имя и фамилия
-                        <input name="fullName" required maxlength="141" autocomplete="name" autofocus>
-                      </label>
-                      <label>Предприятие
-                        <input name="company" required maxlength="150" autocomplete="organization">
-                      </label>
-                      <div class="chat-consent">
-                        <label class="consent">
-                          <input type="checkbox" name="consent" value="yes" required disabled>
-                          <span>Согласие на обработку персональных данных</span>
-                        </label>
-                        <p id="consent-text" hidden></p>
-                        <a id="policy-link" target="_blank" rel="noopener" hidden>Политика обработки данных</a>
-                      </div>
-                      <button class="button" type="submit" disabled>Отправить сообщение</button>
-                      <p class="form-status" id="chat-dialog-status" role="status"></p>
-                    </div>
-                  </dialog>
                 </form>
               </div>
             </div>

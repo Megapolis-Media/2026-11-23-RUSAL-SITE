@@ -1,8 +1,6 @@
 const LIVE = Date.parse('2026-12-23T08:00:00+03:00')
 const REPLAY = Date.parse('2026-12-23T12:00:00+03:00')
 const MAX_END = Date.parse('2026-12-19T00:00:00+03:00')
-const MAX_PHOTO = 5 * 1024 * 1024
-const CHUNK_BYTES = 512 * 1024
 const PAGE_SIZE = 30
 const moods = new Set(['auto', 'before', 'live', 'replay'])
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
@@ -55,14 +53,12 @@ async function config(env, now = Date.now()) {
   const manual = saved.phase || env.BROADCAST_PHASE || 'auto'
   const automatic = now >= REPLAY ? 'replay' : now >= LIVE ? 'live' : 'before'
   const phase = moods.has(manual) && manual !== 'auto' ? manual : automatic
-  const policyUrl = httpsUrl(env.CHAT_POLICY_URL)?.href || ''
-  const consentText = env.CHAT_CONSENT_TEXT?.trim() || ''
-  const chatOpen = Boolean(env.DB && policyUrl && consentText && env.CHAT_CONSENT_VERSION && saved.chat !== 'closed' && env.CHAT_ENABLED !== 'false')
+  const chatOpen = Boolean(env.DB && saved.chat !== 'closed' && env.CHAT_ENABLED !== 'false')
   const musicClose = Date.parse(env.MUSIC_CLOSE_AT || '')
   const musicOpen = Boolean(env.DB && phase !== 'replay' && env.MUSIC_ENABLED !== 'false' && !(now >= musicClose))
   return {
     phase, manual, maxOpen: phase !== 'replay' && now < MAX_END, chatOpen, musicOpen,
-    consentText, policyUrl, radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
+    radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
     videoUrl: phase === 'replay' ? facecast(env.FACECAST_RECORDING_URL || env.FACECAST_RECORDING_EMBED_CODE)
       : facecast(env.FACECAST_EMBED_URL || env.FACECAST_EMBED_CODE || liveVideoDefault),
   }
@@ -155,58 +151,25 @@ async function submitMusic(request, env, now) {
   return json({ ok: true }, 201)
 }
 
-function photoType(bytes) {
-  const starts = (...prefix) => prefix.every((byte, i) => bytes[i] === byte)
-  if (starts(255, 216, 255) && bytes.at(-2) === 255 && bytes.at(-1) === 217) return 'image/jpeg'
-  if (starts(137, 80, 78, 71, 13, 10, 26, 10) && bytes.length >= 33 &&
-      String.fromCharCode(...bytes.slice(12, 16)) === 'IHDR' &&
-      String.fromCharCode(...bytes.slice(-8, -4)) === 'IEND') return 'image/png'
-  if (bytes.length >= 20 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
-      String.fromCharCode(...bytes.slice(8, 15)) === 'WEBPVP8' &&
-      new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true) + 8 === bytes.length) return 'image/webp'
-  return ''
-}
-
 async function submitChat(request, env, now) {
   if (!(await config(env, now)).chatOpen) return fail(403, 'Отправка сообщений временно закрыта.')
-  const data = await formData(request, MAX_PHOTO + 64 * 1024)
-  if (!data) return fail(400, 'Проверьте данные формы и размер фотографии.')
+  const data = await formData(request, 16 * 1024)
+  if (!data) return fail(400, 'Проверьте имя и сообщение.')
   const id = data.get('id')
-  const firstName = field(data, 'first', 70)
-  const lastName = field(data, 'last', 70)
-  const company = field(data, 'company', 150)
+  const name = data.has('name')
+    ? field(data, 'name', 141)
+    : [field(data, 'first', 70), field(data, 'last', 70)].filter(Boolean).join(' ')
   const message = field(data, 'message', 1000)
-  if (!idPattern.test(id) || !firstName || !lastName || !company || !message) {
-    return fail(400, 'Заполните имя, фамилию, предприятие и сообщение в пределах указанных размеров.')
+  if (!idPattern.test(id) || !name || !message) {
+    return fail(400, 'Укажите имя и напишите сообщение.')
   }
-  if (data.get('consent') !== 'yes') return fail(400, 'Подтвердите согласие на обработку данных.')
+  if (data.has('photo')) return fail(400, 'В чат можно отправить только текст.')
   if (await first(env.DB, 'SELECT id FROM messages WHERE id = ?', id)) return json({ ok: true })
-  const photo = data.get('photo')
-  let bytes = null
-  let mime = null
-  if (photo !== null) {
-    if (!(photo instanceof File) || !photo.size || photo.size > MAX_PHOTO) return fail(400, 'Размер фотографии должен быть не более 5 МБ.')
-    bytes = new Uint8Array(await photo.arrayBuffer())
-    mime = photoType(bytes)
-    if (!mime || mime !== photo.type) return fail(400, 'Фотография должна быть в формате JPG, PNG или WebP.')
-  }
   if (!await rateLimit(request, env, 'chat', 8, now)) return fail(429, 'Подождите несколько секунд перед отправкой.')
-  const statements = [
-    env.DB.prepare('INSERT INTO messages (id, first, last, company, message, created, consent_version, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, firstName, lastName, company, message, now, env.CHAT_CONSENT_VERSION, mime),
-  ]
-  if (bytes) {
-    for (let offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
-      statements.push(env.DB.prepare('INSERT INTO photo_chunks (message_id, part, bytes) VALUES (?, ?, ?)')
-        .bind(id, offset / CHUNK_BYTES, bytes.slice(offset, offset + CHUNK_BYTES).buffer))
-    }
-  }
-  try {
-    await env.DB.batch(statements)
-  } catch (error) {
-    if (!await first(env.DB, 'SELECT id FROM messages WHERE id = ?', id)) throw error
-  }
-  return json({ ok: true }, 201)
+  const result = await change(env.DB,
+    "INSERT INTO messages (id, first, last, company, message, created, consent_version) VALUES (?, ?, '', '', ?, ?, '') ON CONFLICT(id) DO NOTHING",
+    id, name, message, now)
+  return json({ ok: true }, result.meta.changes ? 201 : 200)
 }
 
 async function listChat(env, url) {
@@ -242,7 +205,7 @@ async function admin(request, env, url) {
     const cursor = Number(url.searchParams.get('before'))
     const before = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : Number.MAX_SAFE_INTEGER
     const messages = await rows(env.DB, 'SELECT seq, id, first, last, company, message, created, photo FROM messages WHERE seq < ? ORDER BY seq DESC LIMIT ?', before, PAGE_SIZE + 1)
-    return json({ phase: state.manual, chatOpen: state.chatOpen, chatReady: Boolean(state.consentText && state.policyUrl && env.CHAT_CONSENT_VERSION && env.CHAT_ENABLED !== 'false'), messages: messages.slice(0, PAGE_SIZE), next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null })
+    return json({ phase: state.manual, chatOpen: state.chatOpen, chatReady: env.CHAT_ENABLED !== 'false', messages: messages.slice(0, PAGE_SIZE), next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null })
   }
   if (request.method === 'GET' && pathname === '/api/admin/music.csv') {
     const items = await rows(env.DB, 'SELECT song, created FROM music ORDER BY created DESC')
