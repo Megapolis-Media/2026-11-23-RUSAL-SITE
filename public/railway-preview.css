@@ -43,4 +43,5 @@ body.railway-preview { background: var(--night); isolation: isolate; position: r
   pointer-events: none;
 }
 .railway-preview #top.header { z-index: 4; }
+.railway-preview .hero:has([data-facecast="open"]) { z-index: 4; position: relative; }
 .railway-preview .carriage:is([data-wagon-stopped]:not([data-wagon-closing]), [data-doors-open]) { z-index: 4; }

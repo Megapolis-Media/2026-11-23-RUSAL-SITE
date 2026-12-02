@@ -9,7 +9,11 @@ const defaultRadio = 'https://m5m128.hostingradio.ru:8074/m5m128.mp3'
 const radio = get('radio')
 const radioToggle = get('radio-toggle')
 const radioVolume = get('radio-volume')
+const scenery = get('scenery')
+const heroMotion = get('hero-motion')
+const heroPlayback = get('hero-playback')
 const video = get('video')
+const videoPoster = get('video-poster')
 const watchBroadcast = get('watch-broadcast')
 const watchStatus = get('watch-status')
 const fortune = get('fortune')
@@ -26,6 +30,8 @@ let playAttempt = 0
 let radioTimer
 let videoTimer
 let loadedVideo = ''
+let requestedVideo = ''
+let introFinished = false
 const feedPages = [null]
 const reducedFeedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let nextFeedPage = null
@@ -151,10 +157,9 @@ function noteVideo(text, retry = false) {
 }
 
 function initHeroMotion() {
-  const scenery = get('scenery')
-  const motion = get('hero-motion')
+  const motion = heroMotion
   const still = get('hero-still')
-  const button = get('hero-playback')
+  const button = heroPlayback
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let stillReady = false
   let showingStill = false
@@ -190,7 +195,12 @@ function initHeroMotion() {
     playing = false
     updateButton()
   })
+  motion.addEventListener('ended', finishIntro)
   motion.addEventListener('playing', () => {
+    if (scenery.hasAttribute('data-facecast')) {
+      motion.pause()
+      return
+    }
     if (scenery.getBoundingClientRect().bottom <= 0) {
       showStill()
       return
@@ -201,7 +211,10 @@ function initHeroMotion() {
     still.removeAttribute('data-visible')
     updateButton()
   })
-  motion.addEventListener('error', showStill)
+  motion.addEventListener('error', () => {
+    showStill()
+    finishIntro()
+  })
   button.addEventListener('click', () => {
     autoAttempted = true
     motion.autoplay = false
@@ -209,6 +222,7 @@ function initHeroMotion() {
       motion.pause()
       return
     }
+    introFinished = false
     if (motion.error) motion.load()
     else if ((motion.ended || showingStill) && motion.readyState >= HTMLMediaElement.HAVE_METADATA) motion.currentTime = 0
     play()
@@ -220,6 +234,7 @@ function initHeroMotion() {
     }
   })
   new IntersectionObserver(([entry]) => {
+    if (scenery.hasAttribute('data-facecast')) return
     if (entry.boundingClientRect.bottom <= 0 && !showingStill) showStill()
     else if (entry.isIntersecting && !autoAttempted && !showingStill && !reducedMotion.matches) {
       autoAttempted = true
@@ -228,39 +243,95 @@ function initHeroMotion() {
     }
   }).observe(scenery)
   button.hidden = false
-  if (motion.error) showStill()
+  if (motion.error) {
+    showStill()
+    finishIntro()
+  }
 }
+
+function finishIntro() {
+  introFinished = true
+  updateVideo()
+}
+
+scenery.querySelector('.hero-doors .carriage-leaf--left').addEventListener('animationend', event => {
+  if (event.animationName === 'hero-doors-close' && scenery.dataset.facecast === 'closing') {
+    scenery.dataset.facecast = 'opening'
+    updateVideo()
+  } else if (event.animationName === 'hero-doors-open' && scenery.dataset.facecast === 'opening') {
+    scenery.dataset.facecast = 'open'
+    video.inert = false
+  }
+})
 
 function updateVideo(retry = false) {
   const url = current.videoUrl
   const activeRadio = radioState === 'playing' || radioState === 'loading'
   if (!url || activeRadio) {
     clearTimeout(videoTimer)
-    video.replaceChildren()
+    video.querySelector('iframe')?.remove()
     video.hidden = true
     loadedVideo = ''
+    if (!url && scenery.hasAttribute('data-facecast')) {
+      delete scenery.dataset.facecast
+      heroPlayback.hidden = false
+    }
     noteVideo(activeRadio && url ? 'Остановите радио, чтобы вернуться к видео.' : current.phase === 'replay' ? 'Запись эфира пока недоступна.' : current.phase === 'live' ? 'Видеотрансляция пока недоступна.' : '')
+    return
+  }
+  if (!introFinished || scenery.dataset.facecast === 'closing') return
+  if (!scenery.hasAttribute('data-facecast')) {
+    heroMotion.autoplay = false
+    heroMotion.pause()
+    heroPlayback.hidden = true
+    video.inert = true
+    scenery.dataset.facecast = 'closing'
+    return
+  }
+  video.hidden = false
+  if (current.phase !== 'replay' && requestedVideo !== url) {
+    clearTimeout(videoTimer)
+    if (loadedVideo) video.querySelector('iframe')?.remove()
+    loadedVideo = ''
+    videoPoster.hidden = false
+    videoPoster.disabled = false
+    noteVideo('')
     return
   }
   if (loadedVideo === url && !retry) return
   clearTimeout(videoTimer)
   loadedVideo = url
+  video.querySelector('iframe')?.remove()
+  videoPoster.hidden = current.phase === 'replay'
+  videoPoster.disabled = true
   const frame = document.createElement('iframe')
   frame.title = current.phase === 'replay' ? 'Запись эфира Facecast' : 'Видеотрансляция Facecast'
-  frame.allow = 'fullscreen; picture-in-picture; encrypted-media'
+  frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media'
   frame.allowFullscreen = true
   frame.referrerPolicy = 'strict-origin-when-cross-origin'
   frame.addEventListener('load', () => {
+    if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
+    videoPoster.hidden = true
     noteVideo('Если видео не открылось, перезагрузите плеер.', true)
   }, { once: true })
-  frame.addEventListener('error', () => noteVideo('Не удалось загрузить видео.', true), { once: true })
+  const loadFailed = () => {
+    if (frame.parentElement !== video) return
+    clearTimeout(videoTimer)
+    frame.remove()
+    videoPoster.disabled = false
+    noteVideo('Не удалось загрузить видео.', true)
+  }
+  frame.addEventListener('error', loadFailed, { once: true })
   frame.src = url
-  video.replaceChildren(frame)
-  video.hidden = false
+  video.append(frame)
   noteVideo('Подключаем видеотрансляцию…', true)
-  videoTimer = setTimeout(() => noteVideo('Не удалось загрузить видео.', true), 12000)
+  videoTimer = setTimeout(loadFailed, 12000)
 }
+videoPoster.addEventListener('click', () => {
+  requestedVideo = current.videoUrl
+  updateVideo(true)
+})
 get('video-retry').addEventListener('click', () => updateVideo(true))
 watchBroadcast.addEventListener('click', () => {
   if (!current.videoUrl) {
@@ -272,9 +343,9 @@ watchBroadcast.addEventListener('click', () => {
   }
   watchStatus.hidden = true
   if (radioState === 'playing' || radioState === 'loading') stopRadio()
-  else updateVideo()
-  video.scrollIntoView({ block: 'center' })
-  video.querySelector('iframe')?.focus({ preventScroll: true })
+  finishIntro()
+  scenery.scrollIntoView({ block: 'center' })
+  if (scenery.dataset.facecast === 'open') (video.querySelector('iframe') || videoPoster).focus({ preventScroll: true })
 })
 
 function setForm(form, enabled) {
