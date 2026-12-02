@@ -195,27 +195,20 @@ body:has(.broadcast-controls) { padding-block-end: calc(var(--broadcast-space) +
 @media (prefers-reduced-motion: reduce) {
   .scenery[data-facecast] .carriage-leaf { animation-duration: 1ms; }
 }
-.video-error {
-  position: fixed;
-  z-index: 9;
-  inset: calc(.75rem + env(safe-area-inset-top, 0px)) 1rem auto;
-  width: fit-content;
-  max-width: calc(100% - 2rem);
-  margin-inline: auto;
+.video-help {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-  padding: .3rem .85rem;
-  background: var(--navy);
+  justify-content: center;
+  gap: 0 .85rem;
+  padding-block: .25rem;
   color: #fcf2e5;
-  border: 1px solid #997446;
-  border-radius: 12px;
-  box-shadow: 0 4px 20px #07101d80;
   font-size: .91rem;
   line-height: 1.35;
+  text-align: center;
 }
-.video-error button { min-height: 44px; color: #f0c789; font-weight: 750; }
+.video-help [role="status"]:empty { position: absolute; }
+.video-help .text-button { display: inline-flex; align-items: center; min-height: 44px; color: #f0c789; font-weight: 750; }
 .text-button { border: 0; color: inherit; background: transparent; padding: .25rem; text-decoration: underline; text-underline-offset: .2em; }
 #main { background: var(--night); }
 .carriage-deck { display: grid; gap: clamp(3rem, 9dvh, 5.5rem); padding-block: clamp(2rem, 5vw, 4.25rem); }

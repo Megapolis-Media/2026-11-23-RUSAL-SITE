@@ -14,7 +14,9 @@ const heroMotion = get('hero-motion')
 const heroPlayback = get('hero-playback')
 const video = get('video')
 const videoPoster = get('video-poster')
-const videoError = get('video-error')
+const videoHelp = get('video-help')
+const videoMessage = get('video-message')
+const videoExternal = get('video-external')
 const watchBroadcast = get('watch-broadcast')
 const watchStatus = get('watch-status')
 const fortune = get('fortune')
@@ -271,7 +273,7 @@ function updateVideo(retry = false) {
       delete scenery.dataset.facecast
       heroPlayback.hidden = false
     }
-    videoError.hidden = true
+    videoHelp.hidden = true
     return
   }
   if (!introFinished || scenery.dataset.facecast === 'closing') return
@@ -290,12 +292,14 @@ function updateVideo(retry = false) {
     loadedVideo = ''
     videoPoster.hidden = false
     videoPoster.disabled = false
-    videoError.hidden = true
+    videoHelp.hidden = true
     return
   }
   if (loadedVideo === url && !retry) return
   clearTimeout(videoTimer)
-  videoError.hidden = true
+  videoMessage.textContent = ''
+  videoExternal.href = url
+  videoHelp.hidden = false
   loadedVideo = url
   video.querySelector('iframe')?.remove()
   videoPoster.hidden = current.phase === 'replay'
@@ -315,7 +319,7 @@ function updateVideo(retry = false) {
     clearTimeout(videoTimer)
     frame.remove()
     videoPoster.disabled = false
-    videoError.hidden = false
+    videoMessage.textContent = 'Не удалось загрузить видео.'
   }
   frame.addEventListener('error', loadFailed, { once: true })
   frame.src = url
