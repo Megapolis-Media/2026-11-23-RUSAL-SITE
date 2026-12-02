@@ -14,6 +14,7 @@ const heroMotion = get('hero-motion')
 const heroPlayback = get('hero-playback')
 const video = get('video')
 const videoPoster = get('video-poster')
+const videoError = get('video-error')
 const watchBroadcast = get('watch-broadcast')
 const watchStatus = get('watch-status')
 const fortune = get('fortune')
@@ -150,12 +151,6 @@ for (const name of ['error', 'ended']) {
   })
 }
 
-function noteVideo(text, retry = false) {
-  get('video-note').hidden = !text
-  get('video-message').textContent = text
-  get('video-retry').hidden = !retry
-}
-
 function initHeroMotion() {
   const motion = heroMotion
   const still = get('hero-still')
@@ -276,7 +271,7 @@ function updateVideo(retry = false) {
       delete scenery.dataset.facecast
       heroPlayback.hidden = false
     }
-    noteVideo(activeRadio && url ? 'Остановите радио, чтобы вернуться к видео.' : current.phase === 'replay' ? 'Запись эфира пока недоступна.' : current.phase === 'live' ? 'Видеотрансляция пока недоступна.' : '')
+    videoError.hidden = true
     return
   }
   if (!introFinished || scenery.dataset.facecast === 'closing') return
@@ -295,11 +290,12 @@ function updateVideo(retry = false) {
     loadedVideo = ''
     videoPoster.hidden = false
     videoPoster.disabled = false
-    noteVideo('')
+    videoError.hidden = true
     return
   }
   if (loadedVideo === url && !retry) return
   clearTimeout(videoTimer)
+  videoError.hidden = true
   loadedVideo = url
   video.querySelector('iframe')?.remove()
   videoPoster.hidden = current.phase === 'replay'
@@ -313,19 +309,17 @@ function updateVideo(retry = false) {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
     videoPoster.hidden = true
-    noteVideo('Если видео не открылось, перезагрузите плеер.', true)
   }, { once: true })
   const loadFailed = () => {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
     frame.remove()
     videoPoster.disabled = false
-    noteVideo('Не удалось загрузить видео.', true)
+    videoError.hidden = false
   }
   frame.addEventListener('error', loadFailed, { once: true })
   frame.src = url
   video.append(frame)
-  noteVideo('Подключаем видеотрансляцию…', true)
   videoTimer = setTimeout(loadFailed, 12000)
 }
 videoPoster.addEventListener('click', () => {

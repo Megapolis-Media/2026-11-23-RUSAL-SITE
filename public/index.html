@@ -28,6 +28,10 @@
       </div>
     </div>
   </header>
+  <aside class="video-error" id="video-error" hidden>
+    <span role="alert">Не удалось загрузить видео.</span>
+    <button class="text-button" id="video-retry" type="button">Повторить</button>
+  </aside>
   <main id="main">
     <section class="hero" id="broadcast" aria-labelledby="hero-title">
       <h1 id="hero-title" class="sr-only">Новогодний экспресс РУСАЛ FM</h1>
@@ -47,7 +51,6 @@
           <span class="carriage-leaf carriage-leaf--right"></span>
         </div>
       </div>
-      <p class="video-note" id="video-note" hidden><span id="video-message"></span> <button class="text-button" id="video-retry" hidden>Повторить</button></p>
     </section>
     <section class="broadcast-controls wrap" aria-label="Панель эфира">
       <div class="broadcast-bar">

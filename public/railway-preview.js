@@ -6,6 +6,7 @@ const model = layer.querySelector('canvas')
 const train = createTrain(model)
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const mobileLayout = matchMedia('(max-width: 660px)')
+const localPreview = location.port === '3039' && ['localhost', '127.0.0.1'].includes(location.hostname)
 const headerLogo = document.querySelector('#top .brand')
 const player = document.querySelector('.broadcast-controls')
 const hero = document.querySelector('#scenery')
@@ -23,14 +24,20 @@ let lastDraw
 function layout() {
   const width = layer.clientWidth
   const mobile = mobileLayout.matches
+  // At 110% the local mobile preview paints an extra strip to the right of the page.
+  const previewOffset = localPreview && mobile && Math.abs(devicePixelRatio - 1.1) < .001 ? width * .05 : 0
+  if (localPreview) {
+    document.body.style.setProperty('--preview-center-offset', `${previewOffset}px`)
+    document.body.toggleAttribute('data-preview-center-offset', previewOffset > 0)
+  }
   const height = innerHeight
   const scale = mobile ? clamp(width / 950, .32, .60) : clamp(width / 1250, .68, 1.06)
   const bounds = hero.getBoundingClientRect()
-  const gutter = bounds.left
+  const gutter = bounds.left - previewOffset
   const turnGap = Math.min(gutter * .53, gutter - 19 * scale)
   const pageBounds = element => {
     const rect = element.getBoundingClientRect()
-    return { left: rect.left, right: rect.right, top: rect.top + scrollY, center: rect.top + scrollY + rect.height / 2 }
+    return { left: rect.left - previewOffset, right: rect.right - previewOffset, top: rect.top + scrollY, center: rect.top + scrollY + rect.height / 2 }
   }
   const video = pageBounds(hero)
   const left = Math.min(gutter * .52, 102)
@@ -38,8 +45,9 @@ function layout() {
   const logoTop = logoBounds.top + scrollY
   const page = document.scrollingElement
   const pageBottom = page.scrollHeight
-  const playerEdge = player.getBoundingClientRect().left
+  const playerEdge = player.getBoundingClientRect().left - previewOffset
   const finishX = clamp(playerEdge * .47, 16 * scale, 28 * scale)
+  const footerEdge = mobile ? footer.getBoundingClientRect().left - previewOffset : logoBounds.left
   const videoStopY = mobile ? video.center : clamp(video.center, video.top + 45 * scale, height * .55)
   const positions = [
     { x: left, y: videoStopY },
@@ -49,7 +57,7 @@ function layout() {
     }),
   ]
   const footerBend = {
-    x: Math.max(finishX, logoBounds.left - 42 * scale - 12),
+    x: Math.max(finishX, footerEdge - 42 * scale - 12),
     y: Math.max(positions.at(-1).y + 1, logoTop - 42 * scale),
   }
   const points = []
@@ -98,7 +106,7 @@ function layout() {
     }
   }
   const entrance = {
-    x: clamp(headerLogo.getBoundingClientRect().left - 26 * scale, 16 * scale, left - 4 * scale),
+    x: clamp(headerLogo.getBoundingClientRect().left - previewOffset - 26 * scale, 16 * scale, left - 4 * scale),
     y: -2 * scale,
   }
   const anchors = [entrance, ...positions, footerBend]
