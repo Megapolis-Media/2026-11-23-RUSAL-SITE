@@ -22,8 +22,7 @@ async function consentApi(key, options) {
 }
 
 function showSettings(data) {
-  editor.elements.consentText.value = data.consentText
-  editor.elements.policyUrl.value = data.policyUrl
+  editor.elements.policyText.value = data.policyText
   version = data.version
 }
 
@@ -47,7 +46,7 @@ login.addEventListener('submit', async event => {
     login.hidden = true
     editor.hidden = false
     showStatus('')
-    editor.elements.consentText.focus()
+    editor.elements.policyText.focus()
   } catch (error) {
     showStatus(error.message, true)
     password.focus()

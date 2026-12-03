@@ -51,7 +51,7 @@ function facecast(value) {
 }
 
 async function config(env, now = Date.now()) {
-  const saved = env.DB ? Object.fromEntries((await rows(env.DB, 'SELECT name, value FROM settings')).map(row => [row.name, row.value])) : {}
+  const saved = env.DB ? Object.fromEntries((await rows(env.DB, "SELECT name, value FROM settings WHERE name IN ('phase', 'chat', 'chat_consent')")).map(row => [row.name, row.value])) : {}
   const manual = saved.phase || env.BROADCAST_PHASE || 'auto'
   const automatic = now >= REPLAY ? 'replay' : now >= LIVE ? 'live' : 'before'
   const phase = moods.has(manual) && manual !== 'auto' ? manual : automatic
@@ -59,15 +59,16 @@ async function config(env, now = Date.now()) {
   const consent = storedConsent ? JSON.parse(storedConsent) : {
     text: env.CHAT_CONSENT_TEXT || '', policyUrl: env.CHAT_POLICY_URL || '', version: env.CHAT_CONSENT_VERSION || '',
   }
-  const policyUrl = httpsUrl(consent.policyUrl)?.href || ''
-  const consentText = consent.text.trim()
-  const consentVersion = consent.version
-  const chatOpen = Boolean(env.DB && policyUrl && consentText && consentVersion && saved.chat !== 'closed' && env.CHAT_ENABLED !== 'false')
+  const hasPolicyDocument = consent.kind === 'policy'
+  const legacyPolicyUrl = !hasPolicyDocument && consent.text?.trim() ? httpsUrl(consent.policyUrl)?.href || '' : ''
+  const consentVersion = consent.version || ''
+  const policyUrl = consentVersion && (hasPolicyDocument || legacyPolicyUrl) ? '/chat-policy' : ''
+  const chatOpen = Boolean(env.DB && policyUrl && saved.chat !== 'closed' && env.CHAT_ENABLED !== 'false')
   const musicClose = Date.parse(env.MUSIC_CLOSE_AT || '')
   const musicOpen = Boolean(env.DB && phase !== 'replay' && env.MUSIC_ENABLED !== 'false' && !(now >= musicClose))
   return {
     phase, manual, maxOpen: phase !== 'replay' && now < MAX_END, chatOpen, musicOpen,
-    consentText, consentVersion, policyUrl, storedConsent, radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
+    consentVersion, policyUrl, storedConsent, hasPolicyDocument, legacyPolicyUrl, radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
     videoUrl: phase === 'replay' ? facecast(env.FACECAST_RECORDING_URL || env.FACECAST_RECORDING_EMBED_CODE)
       : facecast(env.FACECAST_EMBED_URL || env.FACECAST_EMBED_CODE || liveVideoDefault),
   }
@@ -187,7 +188,7 @@ async function submitChat(request, env, now) {
   if (await first(env.DB, 'SELECT id FROM messages WHERE id = ?', id)) return json({ ok: true })
   const acceptedVersion = data.get('consentVersion')
   if (acceptedVersion !== state.consentVersion && (state.storedConsent || acceptedVersion !== null)) {
-    return fail(409, 'Текст согласия обновился. Проверьте его и подтвердите ещё раз.')
+    return fail(409, 'Политика обновилась. Проверьте её и подтвердите согласие ещё раз.')
   }
   const photo = data.get('photo')
   let bytes = null
@@ -253,25 +254,35 @@ async function chatConsentEditor(request, env) {
   }
   if (!await passwordAuthorized(request, secret)) return fail(401, 'Пароль не принят.')
   const current = await config(env)
-  if (method === 'GET') return json(consentEditorState(current))
+  if (method === 'GET') return json(await consentEditorState(env, current))
 
-  const data = await formData(request, 128 * 1024)
-  const text = data && field(data, 'consentText', 20000)
-  const policyUrl = httpsUrl(data && field(data, 'policyUrl', 2048))?.href
-  if (!text || !policyUrl) return fail(400, 'Введите текст согласия и HTTPS-ссылку на политику.')
+  const data = await formData(request, 256 * 1024)
+  const policyText = data && field(data, 'policyText', 60000)
+  if (!policyText) return fail(400, 'Вставьте текст политики.')
   const conflict = 'Настройки уже изменились. Выйдите и войдите снова перед сохранением.'
   if (data.get('version') !== current.consentVersion) return fail(409, conflict)
-  if (current.storedConsent && text === current.consentText && policyUrl === current.policyUrl) {
-    return json(consentEditorState(current))
-  }
-  const value = JSON.stringify({ text, policyUrl, version: crypto.randomUUID() })
-  const saved = await change(env.DB, upsert + ' WHERE settings.value = ?', 'chat_consent', value, current.storedConsent)
+
+  const previous = await consentEditorState(env, current)
+  if (policyText === previous.policyText) return json(previous)
+  const version = crypto.randomUUID()
+  const value = JSON.stringify({ kind: 'policy', version })
+  const [saved] = await env.DB.batch([
+    env.DB.prepare(upsert + ' WHERE settings.value = ?').bind('chat_consent', value, current.storedConsent),
+    env.DB.prepare(`INSERT INTO settings (name, value)
+      SELECT ?, ? WHERE EXISTS (SELECT 1 FROM settings WHERE name = 'chat_consent' AND value = ?)`)
+      .bind('chat_policy:' + version, policyText, value),
+  ])
   if (!saved.meta.changes) return fail(409, conflict)
-  return json(consentEditorState(await config(env)))
+  return json(await consentEditorState(env, await config(env)))
 }
 
-function consentEditorState(state) {
-  return { consentText: state.consentText, policyUrl: state.policyUrl, version: state.consentVersion, chatOpen: state.chatOpen }
+async function readPolicyText(env, state) {
+  if (!state.hasPolicyDocument) return ''
+  return (await first(env.DB, 'SELECT value FROM settings WHERE name = ?', 'chat_policy:' + state.consentVersion))?.value || ''
+}
+
+async function consentEditorState(env, state) {
+  return { policyText: await readPolicyText(env, state), version: state.consentVersion, chatOpen: state.chatOpen }
 }
 
 async function admin(request, env, url) {
@@ -282,7 +293,7 @@ async function admin(request, env, url) {
     const cursor = Number(url.searchParams.get('before'))
     const before = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : Number.MAX_SAFE_INTEGER
     const messages = await rows(env.DB, 'SELECT seq, id, first, last, company, message, created, photo FROM messages WHERE seq < ? ORDER BY seq DESC LIMIT ?', before, PAGE_SIZE + 1)
-    return json({ phase: state.manual, chatOpen: state.chatOpen, chatReady: Boolean(state.consentText && state.policyUrl && state.consentVersion && env.CHAT_ENABLED !== 'false'), messages: messages.slice(0, PAGE_SIZE), next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null })
+    return json({ phase: state.manual, chatOpen: state.chatOpen, chatReady: Boolean(state.policyUrl && env.CHAT_ENABLED !== 'false'), messages: messages.slice(0, PAGE_SIZE), next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null })
   }
   if (request.method === 'GET' && pathname === '/api/admin/music.csv') {
     const items = await rows(env.DB, 'SELECT song, created FROM music ORDER BY created DESC')
@@ -332,13 +343,17 @@ export function createWorker(assetResponse) {
           }
         }
         if (path === '/api/config' && request.method === 'GET') {
-          const { manual, storedConsent, ...publicConfig } = await config(env)
+          const { manual, storedConsent, hasPolicyDocument, legacyPolicyUrl, ...publicConfig } = await config(env)
           const response = json(publicConfig)
           if (!/(?:^|;\s*)rusal_client=[a-f0-9-]{36}(?:;|$)/.test(request.headers.get('Cookie') || '')) {
             const secure = url.protocol === 'https:' ? '; Secure' : ''
             response.headers.set('Set-Cookie', 'rusal_client=' + crypto.randomUUID() + '; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax' + secure)
           }
           return response
+        }
+        if (path === '/api/chat-policy' && request.method === 'GET') {
+          const state = await config(env)
+          return json({ policyText: await readPolicyText(env, state), legacyPolicyUrl: state.legacyPolicyUrl })
         }
         if (!env.DB) return fail(503, 'Хранилище временно недоступно.')
         if (path === '/api/chat-consent') return await chatConsentEditor(request, env)
