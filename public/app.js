@@ -175,13 +175,14 @@ function initHeroMotion() {
     playing = false
     updateButton()
   })
-  const showStill = () => {
+  const skipIntro = () => {
     showingStill = true
     playing = false
     motion.autoplay = false
     motion.pause()
     if (stillReady) still.setAttribute('data-visible', '')
     updateButton()
+    finishIntro()
   }
   still.decode().then(() => {
     stillReady = true
@@ -198,7 +199,7 @@ function initHeroMotion() {
       return
     }
     if (scenery.getBoundingClientRect().bottom <= 0) {
-      showStill()
+      skipIntro()
       return
     }
     playing = true
@@ -207,10 +208,7 @@ function initHeroMotion() {
     still.removeAttribute('data-visible')
     updateButton()
   })
-  motion.addEventListener('error', () => {
-    showStill()
-    finishIntro()
-  })
+  motion.addEventListener('error', skipIntro)
   button.addEventListener('click', () => {
     autoAttempted = true
     motion.autoplay = false
@@ -231,7 +229,7 @@ function initHeroMotion() {
   })
   new IntersectionObserver(([entry]) => {
     if (scenery.hasAttribute('data-facecast')) return
-    if (entry.boundingClientRect.bottom <= 0 && !showingStill) showStill()
+    if (entry.boundingClientRect.bottom <= 0 && !showingStill) skipIntro()
     else if (entry.isIntersecting && !autoAttempted && !showingStill && !reducedMotion.matches) {
       autoAttempted = true
       motion.autoplay = true
@@ -239,10 +237,7 @@ function initHeroMotion() {
     }
   }).observe(scenery)
   button.hidden = false
-  if (motion.error) {
-    showStill()
-    finishIntro()
-  }
+  if (motion.error) skipIntro()
 }
 
 function finishIntro() {
