@@ -14,11 +14,12 @@ const heroMotion = get('hero-motion')
 const heroPlayback = get('hero-playback')
 const video = get('video')
 const videoPoster = get('video-poster')
-const videoError = get('video-error')
+const videoMessage = get('video-message')
 const watchBroadcast = get('watch-broadcast')
 const watchStatus = get('watch-status')
 const fortune = get('fortune')
 const chatForm = get('chat-form')
+const chatClosed = 'Отправка сообщений временно закрыта.'
 const mobileChat = matchMedia('(max-width: 660px)')
 const chatDialog = get('chat-details')
 const chatDialogClose = get('chat-details-close')
@@ -254,7 +255,7 @@ scenery.querySelector('.hero-doors .carriage-leaf--left').addEventListener('anim
   }
 })
 
-function updateVideo(retry = false) {
+function updateVideo() {
   const url = current.videoUrl
   const activeRadio = radioState === 'playing' || radioState === 'loading'
   if (!url || activeRadio) {
@@ -266,7 +267,7 @@ function updateVideo(retry = false) {
       delete scenery.dataset.facecast
       heroPlayback.hidden = false
     }
-    videoError.hidden = true
+    videoMessage.textContent = ''
     return
   }
   if (!introFinished || scenery.dataset.facecast === 'closing') return
@@ -285,12 +286,12 @@ function updateVideo(retry = false) {
     loadedVideo = ''
     videoPoster.hidden = false
     videoPoster.disabled = false
-    videoError.hidden = true
+    videoMessage.textContent = ''
     return
   }
-  if (loadedVideo === url && !retry) return
+  if (loadedVideo === url) return
   clearTimeout(videoTimer)
-  videoError.hidden = true
+  videoMessage.textContent = ''
   loadedVideo = url
   video.querySelector('iframe')?.remove()
   videoPoster.hidden = current.phase === 'replay'
@@ -309,8 +310,8 @@ function updateVideo(retry = false) {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
     frame.remove()
-    videoPoster.disabled = false
-    videoError.hidden = false
+    videoPoster.hidden = true
+    videoMessage.textContent = 'Не удалось загрузить видео.'
   }
   frame.addEventListener('error', loadFailed, { once: true })
   frame.src = url
@@ -319,9 +320,8 @@ function updateVideo(retry = false) {
 }
 videoPoster.addEventListener('click', () => {
   requestedVideo = current.videoUrl
-  updateVideo(true)
+  updateVideo()
 })
-get('video-retry').addEventListener('click', () => updateVideo(true))
 watchBroadcast.addEventListener('click', () => {
   if (!current.videoUrl) {
     watchStatus.textContent = current.phase === 'replay' ? 'Запись эфира пока недоступна.'
@@ -359,19 +359,20 @@ chatDialogClose.addEventListener('click', () => chatDialog.close())
 
 function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
+  if (current.consentVersion && current.consentVersion !== data.consentVersion && chatForm.elements.consent.checked) {
+    chatForm.elements.consent.checked = false
+    if (chatDialog.open) showStatus('chat-dialog-status', 'Политика обновилась. Проверьте её и подтвердите согласие ещё раз.')
+  }
   current = data
   watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть запись' : 'Смотреть эфир'
   for (const section of document.querySelectorAll('[data-promo]')) section.hidden = data.phase === 'replay'
   get('max-send').hidden = !data.maxOpen
   get('max-closed').hidden = data.maxOpen
   radioSource = data.radioUrl || defaultRadio
-  get('consent-text').textContent = data.consentText || ''
-  get('consent-text').hidden = !data.consentText
-  const policyLink = get('policy-link')
-  policyLink.hidden = !data.policyUrl
-  if (data.policyUrl) policyLink.href = data.policyUrl
-  else policyLink.removeAttribute('href')
   setForm(chatForm, data.chatOpen)
+  const chatStatus = get('chat-status')
+  if (!data.chatOpen && chatStatus.textContent !== chatClosed) showStatus('chat-status', chatClosed)
+  else if (data.chatOpen && chatStatus.textContent === chatClosed) showStatus('chat-status', '')
   setForm(musicForm, data.musicOpen)
   if (!data.musicOpen && data.phase !== 'replay') showStatus('music-status', 'Приём заявок временно закрыт.')
   else if (get('music-status').textContent === 'Приём заявок временно закрыт.') showStatus('music-status', '')
@@ -422,12 +423,16 @@ function messageItem(message) {
   const item = document.createElement('li')
   item.dataset.messageId = message.id
   const author = document.createElement('strong')
-  const company = document.createElement('small')
   const text = document.createElement('p')
-  author.textContent = message.first + ' ' + message.last
-  company.textContent = message.company
+  author.textContent = [message.first, message.last].filter(Boolean).join(' ')
   text.textContent = message.message
-  item.append(author, company, text)
+  item.append(author)
+  if (message.company) {
+    const company = document.createElement('small')
+    company.textContent = message.company
+    item.append(company)
+  }
+  item.append(text)
   if (message.photo) {
     const image = document.createElement('img')
     image.src = '/api/photo/' + encodeURIComponent(message.id)
@@ -584,6 +589,7 @@ handleForm(chatForm, 'chat', 'chatOpen', 'chat-status', (form, id) => {
   data.set('first', first)
   data.set('last', last)
   data.set('company', company)
+  data.set('consentVersion', current.consentVersion)
   const photo = data.get('photo')
   if (!photo.size) data.delete('photo')
   else {

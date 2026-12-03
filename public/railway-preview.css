@@ -32,7 +32,7 @@ body.railway-preview { background: var(--night); isolation: isolate; position: r
   .railway-preview .carriage-deck { gap: clamp(52px, 10svh, 84px); padding-block-start: clamp(52px, 10svh, 84px); }
   .railway-preview .footer-inner { padding-block-start: clamp(60px, 9svh, 84px); }
   html:has(.railway-preview[data-preview-center-offset]) { overflow-x: clip; }
-  .railway-preview[data-preview-center-offset] :is(.header-inner, .scenery, .carriage-deck, .broadcast-controls, .footer-inner, .video-error) {
+  .railway-preview[data-preview-center-offset] :is(.header-inner, .scenery, .carriage-deck, .broadcast-controls, .footer-inner, .video-status) {
     translate: var(--preview-center-offset) 0;
   }
   .railway-preview[data-preview-center-offset] dialog:modal {

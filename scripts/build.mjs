@@ -13,6 +13,7 @@ async function assetsFrom(dir, prefix = '') {
 
 const assets = await assetsFrom('public')
 for (const asset of [
+  '/chat-consent.html', '/chat-consent.js', '/chat-policy.html', '/chat-policy.js',
   '/index.html', '/app.js', '/carriage-motion.js', '/carriage-motion.css',
   '/railway-preview.js', '/railway-preview.css', '/railway-model.js', '/snow.js',
   '/assets/express-carriage.webp', '/assets/new-year-express.mp4', '/assets/new-year-express-start.jpg',
