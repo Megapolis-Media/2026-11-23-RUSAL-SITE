@@ -10,10 +10,9 @@ const radio = get('radio')
 const radioToggle = get('radio-toggle')
 const radioVolume = get('radio-volume')
 const scenery = get('scenery')
+const heroDoor = scenery.querySelector('.hero-doors .carriage-leaf--left')
 const heroMotion = get('hero-motion')
-const heroPlayback = get('hero-playback')
 const video = get('video')
-const videoPoster = get('video-poster')
 const videoMessage = get('video-message')
 const watchBroadcast = get('watch-broadcast')
 const watchStatus = get('watch-status')
@@ -32,7 +31,6 @@ let playAttempt = 0
 let radioTimer
 let videoTimer
 let loadedVideo = ''
-let requestedVideo = ''
 let introFinished = false
 const feedPages = [null]
 const reducedFeedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -155,88 +153,31 @@ for (const name of ['error', 'ended']) {
 function initHeroMotion() {
   const motion = heroMotion
   const still = get('hero-still')
-  const button = heroPlayback
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-  let stillReady = false
-  let showingStill = false
-  let playing = false
   let autoAttempted = false
   motion.muted = true
   motion.playsInline = true
 
-  const updateButton = () => {
-    const label = playing ? 'Приостановить видео'
-      : motion.ended || showingStill ? 'Воспроизвести видео заново'
-      : motion.currentTime > 0 ? 'Продолжить видео' : 'Воспроизвести видео'
-    button.toggleAttribute('data-playing', playing)
-    button.setAttribute('aria-label', label)
-  }
-  const play = () => motion.play().catch(() => {
-    playing = false
-    updateButton()
-  })
   const skipIntro = () => {
-    showingStill = true
-    playing = false
-    motion.autoplay = false
+    if (introFinished) return
     motion.pause()
-    if (stillReady) still.setAttribute('data-visible', '')
-    updateButton()
+    still.setAttribute('data-visible', '')
     finishIntro()
   }
-  still.decode().then(() => {
-    stillReady = true
-    if (showingStill) still.setAttribute('data-visible', '')
-  }).catch(() => {})
-  for (const event of ['pause', 'ended']) motion.addEventListener(event, () => {
-    playing = false
-    updateButton()
-  })
   motion.addEventListener('ended', finishIntro)
-  motion.addEventListener('playing', () => {
-    if (scenery.hasAttribute('data-facecast')) {
-      motion.pause()
-      return
-    }
-    if (scenery.getBoundingClientRect().bottom <= 0) {
-      skipIntro()
-      return
-    }
-    playing = true
-    motion.autoplay = false
-    showingStill = false
-    still.removeAttribute('data-visible')
-    updateButton()
-  })
   motion.addEventListener('error', skipIntro)
-  button.addEventListener('click', () => {
-    autoAttempted = true
-    motion.autoplay = false
-    if (playing && !motion.paused && !motion.ended) {
-      motion.pause()
-      return
-    }
-    introFinished = false
-    if (motion.error) motion.load()
-    else if ((motion.ended || showingStill) && motion.readyState >= HTMLMediaElement.HAVE_METADATA) motion.currentTime = 0
-    play()
-  })
   reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) {
-      motion.autoplay = false
-      motion.pause()
-    }
+    if (reducedMotion.matches) skipIntro()
   })
   new IntersectionObserver(([entry]) => {
-    if (scenery.hasAttribute('data-facecast')) return
-    if (entry.boundingClientRect.bottom <= 0 && !showingStill) skipIntro()
-    else if (entry.isIntersecting && !autoAttempted && !showingStill && !reducedMotion.matches) {
+    if (introFinished) return
+    if (entry.boundingClientRect.bottom <= 0 || reducedMotion.matches) {
+      skipIntro()
+    } else if (entry.isIntersecting && !autoAttempted) {
       autoAttempted = true
-      motion.autoplay = true
-      play()
+      motion.play().catch(skipIntro)
     }
   }).observe(scenery)
-  button.hidden = false
   if (motion.error) skipIntro()
 }
 
@@ -245,15 +186,15 @@ function finishIntro() {
   updateVideo()
 }
 
-scenery.querySelector('.hero-doors .carriage-leaf--left').addEventListener('animationend', event => {
-  if (event.animationName === 'hero-doors-close' && scenery.dataset.facecast === 'closing') {
-    scenery.dataset.facecast = 'opening'
-    updateVideo()
-  } else if (event.animationName === 'hero-doors-open' && scenery.dataset.facecast === 'opening') {
-    scenery.dataset.facecast = 'open'
-    video.inert = false
+function animateHeroDoors(state, animationName, onFinish) {
+  scenery.dataset.facecast = state
+  const animation = heroDoor.getAnimations().find(item => item.animationName === animationName)
+  const finish = () => {
+    if (scenery.dataset.facecast === state) onFinish()
   }
-})
+  if (animation) animation.finished.then(finish, finish)
+  else finish()
+}
 
 function updateVideo() {
   const url = current.videoUrl
@@ -263,39 +204,29 @@ function updateVideo() {
     video.querySelector('iframe')?.remove()
     video.hidden = true
     loadedVideo = ''
-    if (!url && scenery.hasAttribute('data-facecast')) {
-      delete scenery.dataset.facecast
-      heroPlayback.hidden = false
-    }
+    if (!url) delete scenery.dataset.facecast
     videoMessage.textContent = ''
     return
   }
   if (!introFinished || scenery.dataset.facecast === 'closing') return
   if (!scenery.hasAttribute('data-facecast')) {
-    heroMotion.autoplay = false
     heroMotion.pause()
-    heroPlayback.hidden = true
     video.inert = true
-    scenery.dataset.facecast = 'closing'
+    animateHeroDoors('closing', 'hero-doors-close', () => {
+      animateHeroDoors('opening', 'hero-doors-open', () => {
+        scenery.dataset.facecast = 'open'
+        video.inert = false
+      })
+      updateVideo()
+    })
     return
   }
   video.hidden = false
-  if (current.phase !== 'replay' && requestedVideo !== url) {
-    clearTimeout(videoTimer)
-    if (loadedVideo) video.querySelector('iframe')?.remove()
-    loadedVideo = ''
-    videoPoster.hidden = false
-    videoPoster.disabled = false
-    videoMessage.textContent = ''
-    return
-  }
   if (loadedVideo === url) return
   clearTimeout(videoTimer)
   videoMessage.textContent = ''
   loadedVideo = url
   video.querySelector('iframe')?.remove()
-  videoPoster.hidden = current.phase === 'replay'
-  videoPoster.disabled = true
   const frame = document.createElement('iframe')
   frame.title = current.phase === 'replay' ? 'Запись эфира Facecast' : 'Видеотрансляция Facecast'
   frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media'
@@ -304,13 +235,11 @@ function updateVideo() {
   frame.addEventListener('load', () => {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
-    videoPoster.hidden = true
   }, { once: true })
   const loadFailed = () => {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
     frame.remove()
-    videoPoster.hidden = true
     videoMessage.textContent = 'Не удалось загрузить видео.'
   }
   frame.addEventListener('error', loadFailed, { once: true })
@@ -318,10 +247,6 @@ function updateVideo() {
   video.append(frame)
   videoTimer = setTimeout(loadFailed, 12000)
 }
-videoPoster.addEventListener('click', () => {
-  requestedVideo = current.videoUrl
-  updateVideo()
-})
 watchBroadcast.addEventListener('click', () => {
   if (!current.videoUrl) {
     watchStatus.textContent = current.phase === 'replay' ? 'Запись эфира пока недоступна.'
@@ -332,9 +257,10 @@ watchBroadcast.addEventListener('click', () => {
   }
   watchStatus.hidden = true
   if (radioState === 'playing' || radioState === 'loading') stopRadio()
+  if (!video.querySelector('iframe')) loadedVideo = ''
   finishIntro()
   scenery.scrollIntoView({ block: 'center' })
-  if (scenery.dataset.facecast === 'open') (video.querySelector('iframe') || videoPoster).focus({ preventScroll: true })
+  if (scenery.dataset.facecast === 'open') video.querySelector('iframe')?.focus({ preventScroll: true })
 })
 
 function setForm(form, enabled) {

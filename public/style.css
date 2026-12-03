@@ -139,21 +139,9 @@ body:has(.broadcast-controls) { padding-block-end: calc(var(--broadcast-space) +
 .hero-motion { display: block; width: 100%; height: 100%; object-fit: contain; }
 .hero-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; }
 .hero-still[data-visible] { opacity: 1; }
-.hero-controls { position: absolute; z-index: 2; inset: 0; display: flex; align-items: end; justify-content: flex-end; padding: .75rem; pointer-events: none; }
-.hero-playback { position: sticky; bottom: var(--broadcast-space); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #fff3d17a; border-radius: 50%; background: #101a2bc9; color: #fff7e8; pointer-events: auto; }
-.hero-playback:hover { background: #101a2b; }
-.hero-playback::before { content: ""; width: 12px; height: 14px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-.hero-playback[data-playing]::before { background: none; border-inline: 3px solid currentColor; clip-path: none; }
 .scenery::after { content: ""; position: absolute; inset: auto 0 0; height: 11%; background: linear-gradient(transparent, #100d17a6); pointer-events: none; }
 .video { position: absolute; z-index: 1; top: 47%; left: 50%; width: 54%; transform: translate(-50%, -50%); aspect-ratio: 16 / 9; background: #0b1020; border: 1px solid #d3af70; border-radius: 9px; box-shadow: 0 9px 42px #0b0b10ad; overflow: hidden; }
 .video iframe { border: 0; width: 100%; height: 100%; display: block; }
-.video-poster { position: absolute; z-index: 1; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 0; background: #0b1020; color: #fff7e8; }
-.video-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.video-poster::before,
-.video-poster::after { content: ""; position: absolute; }
-.video-poster::before { width: 42px; height: 42px; inset: auto .65rem .65rem auto; border: 1px solid #fff3d199; border-radius: 50%; background: #101a2be5; }
-.video-poster::after { width: 11px; height: 13px; inset: auto calc(.65rem + 15px) calc(.65rem + 15px) auto; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-.video-poster:focus-visible { outline-offset: -5px; }
 .scenery[data-facecast] {
   --hero-trim: clamp(8px, 1.8vw, 26px);
   border-radius: clamp(9px, 2vw, 24px);
@@ -684,12 +672,6 @@ body:has(.scene-dialog[open]) { overflow: hidden; }
   .contact strong { font-size: clamp(.7rem, 2.85vw, .875rem); }
   .radio-brand { justify-self: start; margin-inline: 0; }
   .radio-button, .broadcast-action { min-height: 44px; }
-  .hero-playback { position: absolute; inset: auto .75rem .75rem auto; }
-  .hero-playback, .hero-playback:hover { border: 0; background: transparent; }
-  .hero-playback::before { width: 10px; height: 11px; }
-  .hero-playback[data-playing]::before { border-inline-width: 2px; }
-  .hero-playback::after { content: ""; position: absolute; z-index: -1; inset: 5px; border: 1px solid #fff3d17a; border-radius: 50%; background: #101a2bc9; }
-  .hero-playback:hover::after { background: #101a2b; }
   .video { width: 80%; top: 48%; }
   .carriage-panel { padding: 1.15rem; }
   .chat-heading { flex-direction: column; align-items: flex-start; gap: .4rem; }
