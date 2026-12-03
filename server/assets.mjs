@@ -1,5 +1,5 @@
 const extension = /\.(html|css|js|webp|jpg|png|svg|woff2|mp4)$/
-const allowed = /^\/(?:(?:index|admin|chat-consent)\.html|[\w-]+\.(?:css|js)|assets\/[\w-]+\.(?:webp|jpg|png|svg|woff2|mp4))$/
+const allowed = /^\/(?:(?:index|admin|chat-consent|chat-policy)\.html|[\w-]+\.(?:css|js)|assets\/[\w-]+\.(?:webp|jpg|png|svg|woff2|mp4))$/
 const types = {
   html: 'text/html; charset=utf-8',
   css: 'text/css; charset=utf-8',
@@ -35,6 +35,7 @@ export function entryFor(path) {
   if (path === '/') return '/index.html'
   if (path === '/admin' || path === '/admin/') return '/admin.html'
   if (path === '/chat-consent' || path === '/chat-consent/') return '/chat-consent.html'
+  if (path === '/chat-policy' || path === '/chat-policy/') return '/chat-policy.html'
   return allowed.test(path) ? path : null
 }
 export function assetHeaders(entry, headers) {

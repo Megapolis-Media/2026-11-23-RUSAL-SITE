@@ -366,7 +366,7 @@ function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
   if (current.consentVersion && current.consentVersion !== data.consentVersion && chatForm.elements.consent.checked) {
     chatForm.elements.consent.checked = false
-    if (chatDialog.open) showStatus('chat-dialog-status', 'Текст согласия обновился. Проверьте его и подтвердите ещё раз.')
+    if (chatDialog.open) showStatus('chat-dialog-status', 'Политика обновилась. Проверьте её и подтвердите согласие ещё раз.')
   }
   current = data
   watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть запись' : 'Смотреть эфир'
@@ -374,12 +374,6 @@ function applyConfig(data) {
   get('max-send').hidden = !data.maxOpen
   get('max-closed').hidden = data.maxOpen
   radioSource = data.radioUrl || defaultRadio
-  get('consent-text').textContent = data.consentText || ''
-  get('consent-text').hidden = !data.consentText
-  const policyLink = get('policy-link')
-  policyLink.hidden = !data.policyUrl
-  if (data.policyUrl) policyLink.href = data.policyUrl
-  else policyLink.removeAttribute('href')
   setForm(chatForm, data.chatOpen)
   const chatStatus = get('chat-status')
   if (!data.chatOpen && chatStatus.textContent !== chatClosed) showStatus('chat-status', chatClosed)

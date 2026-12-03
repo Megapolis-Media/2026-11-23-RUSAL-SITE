@@ -164,12 +164,11 @@
                         <input name="company" required maxlength="150" autocomplete="organization">
                       </label>
                       <div class="chat-consent">
-                        <label class="consent">
-                          <input type="checkbox" name="consent" value="yes" required disabled>
-                          <span>Согласие на обработку персональных данных</span>
-                        </label>
-                        <p id="consent-text" hidden></p>
-                        <a id="policy-link" target="_blank" rel="noopener" hidden>Политика обработки данных</a>
+                        <input id="chat-policy-accept" type="checkbox" name="consent" value="yes" aria-labelledby="chat-policy-acknowledgement" required disabled>
+                        <span id="chat-policy-acknowledgement">
+                          <label for="chat-policy-accept">Вводя свои данные, я соглашаюсь с</label>
+                          <a href="/chat-policy" target="_blank" rel="noopener">политикой обработки персональных данных</a>.
+                        </span>
                       </div>
                       <button class="button" type="submit" disabled>Отправить сообщение</button>
                       <p class="form-status" id="chat-dialog-status" role="status"></p>
