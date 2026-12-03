@@ -14,9 +14,7 @@ const heroMotion = get('hero-motion')
 const heroPlayback = get('hero-playback')
 const video = get('video')
 const videoPoster = get('video-poster')
-const videoHelp = get('video-help')
 const videoMessage = get('video-message')
-const videoExternal = get('video-external')
 const watchBroadcast = get('watch-broadcast')
 const watchStatus = get('watch-status')
 const fortune = get('fortune')
@@ -262,7 +260,7 @@ scenery.querySelector('.hero-doors .carriage-leaf--left').addEventListener('anim
   }
 })
 
-function updateVideo(retry = false) {
+function updateVideo() {
   const url = current.videoUrl
   const activeRadio = radioState === 'playing' || radioState === 'loading'
   if (!url || activeRadio) {
@@ -274,7 +272,7 @@ function updateVideo(retry = false) {
       delete scenery.dataset.facecast
       heroPlayback.hidden = false
     }
-    videoHelp.hidden = true
+    videoMessage.textContent = ''
     return
   }
   if (!introFinished || scenery.dataset.facecast === 'closing') return
@@ -293,14 +291,12 @@ function updateVideo(retry = false) {
     loadedVideo = ''
     videoPoster.hidden = false
     videoPoster.disabled = false
-    videoHelp.hidden = true
+    videoMessage.textContent = ''
     return
   }
-  if (loadedVideo === url && !retry) return
+  if (loadedVideo === url) return
   clearTimeout(videoTimer)
   videoMessage.textContent = ''
-  videoExternal.href = url
-  videoHelp.hidden = false
   loadedVideo = url
   video.querySelector('iframe')?.remove()
   videoPoster.hidden = current.phase === 'replay'
@@ -319,7 +315,7 @@ function updateVideo(retry = false) {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
     frame.remove()
-    videoPoster.disabled = false
+    videoPoster.hidden = true
     videoMessage.textContent = 'Не удалось загрузить видео.'
   }
   frame.addEventListener('error', loadFailed, { once: true })
@@ -329,9 +325,8 @@ function updateVideo(retry = false) {
 }
 videoPoster.addEventListener('click', () => {
   requestedVideo = current.videoUrl
-  updateVideo(true)
+  updateVideo()
 })
-get('video-retry').addEventListener('click', () => updateVideo(true))
 watchBroadcast.addEventListener('click', () => {
   if (!current.videoUrl) {
     watchStatus.textContent = current.phase === 'replay' ? 'Запись эфира пока недоступна.'
