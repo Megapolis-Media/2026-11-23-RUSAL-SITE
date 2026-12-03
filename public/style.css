@@ -177,6 +177,11 @@ body:has(.broadcast-controls) { padding-block-end: calc(var(--broadcast-space) +
   border: 0;
   border-radius: 0;
 }
+.scenery[data-facecast] .hero-controls {
+  padding-top: calc(var(--hero-trim) * .4 + max(.75rem, calc(var(--hero-trim) * .6 + .5rem)));
+  padding-left: calc(var(--hero-trim) * .8 + .75rem);
+}
+.scenery[data-facecast] .hero-playback { width: clamp(48px, 5vw, 52px); }
 .has-carriage-motion .hero-doors { display: none; }
 .has-carriage-motion .scenery:is([data-facecast="closing"], [data-facecast="opening"]) .hero-doors {
   display: block;

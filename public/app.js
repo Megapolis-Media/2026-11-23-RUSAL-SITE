@@ -171,9 +171,10 @@ function initHeroMotion() {
     button.toggleAttribute('data-playing', playing)
     button.setAttribute('aria-label', label)
   }
-  const play = () => motion.play().catch(() => {
+  const play = onError => motion.play().catch(() => {
     playing = false
     updateButton()
+    onError?.()
   })
   const skipIntro = () => {
     showingStill = true
@@ -212,14 +213,20 @@ function initHeroMotion() {
   button.addEventListener('click', () => {
     autoAttempted = true
     motion.autoplay = false
+    const replay = canReplayIntro()
+    if (replay) {
+      video.hidden = true
+      video.inert = true
+      delete scenery.dataset.facecast
+    }
     if (playing && !motion.paused && !motion.ended) {
       motion.pause()
       return
     }
     introFinished = false
     if (motion.error) motion.load()
-    else if ((motion.ended || showingStill) && motion.readyState >= HTMLMediaElement.HAVE_METADATA) motion.currentTime = 0
-    play()
+    else if ((replay || motion.ended || showingStill) && motion.readyState >= HTMLMediaElement.HAVE_METADATA) motion.currentTime = 0
+    play(replay ? finishIntro : undefined)
   })
   reducedMotion.addEventListener('change', () => {
     if (reducedMotion.matches) {
@@ -245,6 +252,18 @@ function finishIntro() {
   updateVideo()
 }
 
+function canReplayIntro() {
+  return current.phase === 'before' && scenery.dataset.facecast === 'open' &&
+    !video.hidden && videoPoster.hidden && Boolean(video.querySelector('iframe'))
+}
+
+function updateIntroReplayButton() {
+  if (!scenery.hasAttribute('data-facecast')) return
+  const available = canReplayIntro()
+  heroPlayback.hidden = !available
+  if (available) heroPlayback.setAttribute('aria-label', 'Посмотреть вступительный ролик ещё раз')
+}
+
 scenery.querySelector('.hero-doors .carriage-leaf--left').addEventListener('animationend', event => {
   if (event.animationName === 'hero-doors-close' && scenery.dataset.facecast === 'closing') {
     scenery.dataset.facecast = 'opening'
@@ -252,6 +271,7 @@ scenery.querySelector('.hero-doors .carriage-leaf--left').addEventListener('anim
   } else if (event.animationName === 'hero-doors-open' && scenery.dataset.facecast === 'opening') {
     scenery.dataset.facecast = 'open'
     video.inert = false
+    updateIntroReplayButton()
   }
 })
 
@@ -267,6 +287,7 @@ function updateVideo() {
       delete scenery.dataset.facecast
       heroPlayback.hidden = false
     }
+    updateIntroReplayButton()
     videoMessage.textContent = ''
     return
   }
@@ -280,6 +301,7 @@ function updateVideo() {
     return
   }
   video.hidden = false
+  updateIntroReplayButton()
   if (current.phase !== 'replay' && requestedVideo !== url) {
     clearTimeout(videoTimer)
     if (loadedVideo) video.querySelector('iframe')?.remove()
@@ -305,12 +327,14 @@ function updateVideo() {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
     videoPoster.hidden = true
+    updateIntroReplayButton()
   }, { once: true })
   const loadFailed = () => {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
     frame.remove()
     videoPoster.hidden = true
+    updateIntroReplayButton()
     videoMessage.textContent = 'Не удалось загрузить видео.'
   }
   frame.addEventListener('error', loadFailed, { once: true })
