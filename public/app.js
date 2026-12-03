@@ -10,6 +10,7 @@ const radio = get('radio')
 const radioToggle = get('radio-toggle')
 const radioVolume = get('radio-volume')
 const scenery = get('scenery')
+const heroDoor = scenery.querySelector('.hero-doors .carriage-leaf--left')
 const heroMotion = get('hero-motion')
 const video = get('video')
 const videoMessage = get('video-message')
@@ -185,19 +186,15 @@ function finishIntro() {
   updateVideo()
 }
 
-function openFacecastDoors() {
-  if (scenery.dataset.facecast === 'closed') scenery.dataset.facecast = 'opening'
-}
-
-scenery.querySelector('.hero-doors .carriage-leaf--left').addEventListener('animationend', event => {
-  if (event.animationName === 'hero-doors-close' && scenery.dataset.facecast === 'closing') {
-    scenery.dataset.facecast = 'closed'
-    updateVideo()
-  } else if (event.animationName === 'hero-doors-open' && scenery.dataset.facecast === 'opening') {
-    scenery.dataset.facecast = 'open'
-    video.inert = false
+function animateHeroDoors(state, animationName, onFinish) {
+  scenery.dataset.facecast = state
+  const animation = heroDoor.getAnimations().find(item => item.animationName === animationName)
+  const finish = () => {
+    if (scenery.dataset.facecast === state) onFinish()
   }
-})
+  if (animation) animation.finished.then(finish, finish)
+  else finish()
+}
 
 function updateVideo() {
   const url = current.videoUrl
@@ -208,7 +205,6 @@ function updateVideo() {
     video.hidden = true
     loadedVideo = ''
     if (!url) delete scenery.dataset.facecast
-    else openFacecastDoors()
     videoMessage.textContent = ''
     return
   }
@@ -216,7 +212,13 @@ function updateVideo() {
   if (!scenery.hasAttribute('data-facecast')) {
     heroMotion.pause()
     video.inert = true
-    scenery.dataset.facecast = 'closing'
+    animateHeroDoors('closing', 'hero-doors-close', () => {
+      animateHeroDoors('opening', 'hero-doors-open', () => {
+        scenery.dataset.facecast = 'open'
+        video.inert = false
+      })
+      updateVideo()
+    })
     return
   }
   video.hidden = false
@@ -233,13 +235,11 @@ function updateVideo() {
   frame.addEventListener('load', () => {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
-    openFacecastDoors()
   }, { once: true })
   const loadFailed = () => {
     if (frame.parentElement !== video) return
     clearTimeout(videoTimer)
     frame.remove()
-    openFacecastDoors()
     videoMessage.textContent = 'Не удалось загрузить видео.'
   }
   frame.addEventListener('error', loadFailed, { once: true })

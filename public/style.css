@@ -163,7 +163,7 @@ body:has(.broadcast-controls) { padding-block-end: calc(var(--broadcast-space) +
   border-radius: 0;
 }
 .has-carriage-motion .hero-doors { display: none; }
-.has-carriage-motion .scenery:is([data-facecast="closing"], [data-facecast="closed"], [data-facecast="opening"]) .hero-doors {
+.has-carriage-motion .scenery:is([data-facecast="closing"], [data-facecast="opening"]) .hero-doors {
   display: block;
   inset: calc(var(--hero-trim) * .4) calc(var(--hero-trim) * .8);
   z-index: 3;
@@ -171,7 +171,6 @@ body:has(.broadcast-controls) { padding-block-end: calc(var(--broadcast-space) +
 .hero-doors .carriage-leaf--left { --hero-door-open: -100%; }
 .hero-doors .carriage-leaf--right { --hero-door-open: 100%; }
 .scenery[data-facecast="closing"] .carriage-leaf { animation: hero-doors-close .62s cubic-bezier(.4, 0, .2, 1) both; }
-.scenery[data-facecast="closed"] .carriage-leaf { transform: translateX(0); }
 .scenery[data-facecast="opening"] .carriage-leaf { animation: hero-doors-open .9s cubic-bezier(.4, 0, .2, 1) both; }
 @keyframes hero-doors-close {
   from { transform: translateX(var(--hero-door-open)); }
