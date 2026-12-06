@@ -9,6 +9,8 @@ const defaultRadio = 'https://m5m128.hostingradio.ru:8074/m5m128.mp3'
 const radio = get('radio')
 const radioToggle = get('radio-toggle')
 const radioVolume = get('radio-volume')
+const maxContact = get('max-contact')
+const greetingsDestinations = get('greetings-destinations')
 const scenery = get('scenery')
 const heroDoor = scenery.querySelector('.hero-doors .carriage-leaf--left')
 const heroMotion = get('hero-motion')
@@ -37,12 +39,6 @@ const reducedFeedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let nextFeedPage = null
 let feedRequest = 0
 let latestMessages = []
-
-for (const link of document.querySelectorAll('[data-max]')) {
-  link.href = maxLink
-  link.target = '_blank'
-  link.rel = 'noopener'
-}
 
 for (const button of document.querySelectorAll('.table-hotspot')) {
   const dialog = get(button.getAttribute('aria-controls'))
@@ -283,18 +279,44 @@ chatContinue.addEventListener('click', () => {
 })
 chatDialogClose.addEventListener('click', () => chatDialog.close())
 
+function updateGreetings(data) {
+  const maxUrl = data.maxUrl ?? maxLink
+  maxContact.hidden = !maxUrl
+  if (maxUrl) maxContact.href = maxUrl
+  else maxContact.removeAttribute('href')
+  const links = data.greetingsLinks ?? (data.maxOpen && maxUrl ? [{ label: 'MAX', url: maxUrl }] : [])
+  if (JSON.stringify(links) !== JSON.stringify(current.greetingsLinks)) {
+    const buttons = links.map(({ label, url }) => {
+      const link = document.createElement('a')
+      link.className = 'button'
+      link.href = url
+      link.target = '_blank'
+      link.rel = 'noopener'
+      link.textContent = label
+      return link
+    })
+    greetingsDestinations.replaceChildren(...buttons)
+  }
+  greetingsDestinations.hidden = !links.length
+  get('max-closed').hidden = !!links.length
+  return links
+}
+
 function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
   if (current.consentVersion && current.consentVersion !== data.consentVersion && chatForm.elements.consent.checked) {
     chatForm.elements.consent.checked = false
     if (chatDialog.open) showStatus('chat-dialog-status', 'Политика обновилась. Проверьте её и подтвердите согласие ещё раз.')
   }
-  current = data
+  current = { ...data, greetingsLinks: updateGreetings(data) }
   watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть запись' : 'Смотреть эфир'
   for (const section of document.querySelectorAll('[data-promo]')) section.hidden = data.phase === 'replay'
-  get('max-send').hidden = !data.maxOpen
-  get('max-closed').hidden = data.maxOpen
-  radioSource = data.radioUrl || defaultRadio
+  const newRadio = data.radioUrl ?? defaultRadio
+  if (newRadio !== radioSource && radioState !== 'idle') stopRadio()
+  radioSource = newRadio
+  radioToggle.hidden = !radioSource
+  radioVolume.closest('label').hidden = !radioSource
+  broadcastControls.toggleAttribute('data-radio-hidden', !radioSource)
   setForm(chatForm, data.chatOpen)
   const chatStatus = get('chat-status')
   if (!data.chatOpen && chatStatus.textContent !== chatClosed) showStatus('chat-status', chatClosed)

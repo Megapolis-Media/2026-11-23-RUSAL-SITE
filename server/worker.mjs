@@ -11,6 +11,9 @@ const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
 })
 const radioDefault = 'https://m5m128.hostingradio.ru:8074/m5m128.mp3'
 const liveVideoDefault = 'https://facecast.net/w/7oc5fe'
+const maxDefault = 'https://max.ru/u/f9LHodD0cOJ6PumvLtqvR1lmCM2Ba7pXV1cQtBHAm0lz2LD5R1pPDvz66fA'
+const linkLength = 2000
+const maxExtraLinks = 6
 const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src https://facecast.net https://*.facecast.net https://facecast.ru https://*.facecast.ru; media-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'self'"
 const security = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' }
 
@@ -46,12 +49,20 @@ function httpsUrl(value) {
 function facecast(value) {
   if (!value) return ''
   const iframeSource = value.match(/<iframe\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/i)?.[1]
-  const url = httpsUrl((iframeSource || value).replaceAll('&amp;', '&'))
+  return facecastLink((iframeSource || value).replaceAll('&amp;', '&'))
+}
+
+function facecastLink(value) {
+  const url = httpsUrl(value)
   return url && /(?:^|\.)facecast\.(net|ru)$/.test(url.hostname) ? url.href : ''
 }
 
 async function config(env, now = Date.now()) {
-  const saved = env.DB ? Object.fromEntries((await rows(env.DB, "SELECT name, value FROM settings WHERE name IN ('phase', 'chat', 'chat_consent')")).map(row => [row.name, row.value])) : {}
+  const saved = env.DB ? Object.fromEntries((await rows(env.DB,
+    "SELECT name, value FROM settings WHERE name IN ('phase', 'chat', 'chat_consent', 'broadcast_links', 'greetings_links')"
+  )).map(row => [row.name, row.value])) : {}
+  const broadcast = JSON.parse(saved.broadcast_links || '{}')
+  const greetings = JSON.parse(saved.greetings_links || '{}')
   const manual = saved.phase || env.BROADCAST_PHASE || 'auto'
   const automatic = now >= REPLAY ? 'replay' : now >= LIVE ? 'live' : 'before'
   const phase = moods.has(manual) && manual !== 'auto' ? manual : automatic
@@ -63,14 +74,31 @@ async function config(env, now = Date.now()) {
   const legacyPolicyUrl = !hasPolicyDocument && consent.text?.trim() ? httpsUrl(consent.policyUrl)?.href || '' : ''
   const consentVersion = consent.version || ''
   const policyUrl = consentVersion && (hasPolicyDocument || legacyPolicyUrl) ? '/chat-policy' : ''
-  const chatOpen = Boolean(env.DB && policyUrl && saved.chat !== 'closed' && env.CHAT_ENABLED !== 'false')
+  const chatEnabled = saved.chat !== 'closed'
+  const chatReady = Boolean(policyUrl && env.CHAT_ENABLED !== 'false')
+  const chatOpen = Boolean(env.DB && chatReady && chatEnabled)
   const musicClose = Date.parse(env.MUSIC_CLOSE_AT || '')
   const musicOpen = Boolean(env.DB && phase !== 'replay' && env.MUSIC_ENABLED !== 'false' && !(now >= musicClose))
+  const defaultSources = {
+    liveUrl: facecast(env.FACECAST_EMBED_URL || env.FACECAST_EMBED_CODE || liveVideoDefault),
+    replayUrl: facecast(env.FACECAST_RECORDING_URL || env.FACECAST_RECORDING_EMBED_CODE),
+    radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
+  }
+  const maxUrl = greetings.maxUrl ?? maxDefault
+  const extraLinks = greetings.links || []
+  const greetingsEnabled = greetings.enabled !== false
+  const greetingsLinks = [
+    ...(maxUrl ? [{ label: 'MAX', url: maxUrl }] : []),
+    ...extraLinks,
+  ]
+  const maxOpen = greetingsEnabled && greetingsLinks.length > 0 && phase !== 'replay' && now < MAX_END
   return {
-    phase, manual, maxOpen: phase !== 'replay' && now < MAX_END, chatOpen, musicOpen,
-    consentVersion, policyUrl, storedConsent, hasPolicyDocument, legacyPolicyUrl, radioUrl: httpsUrl(env.RADIO_STREAM_URL || radioDefault)?.href || radioDefault,
-    videoUrl: phase === 'replay' ? facecast(env.FACECAST_RECORDING_URL || env.FACECAST_RECORDING_EMBED_CODE)
-      : facecast(env.FACECAST_EMBED_URL || env.FACECAST_EMBED_CODE || liveVideoDefault),
+    phase, manual, maxOpen, maxUrl, greetingsLinks: maxOpen ? greetingsLinks : [],
+    chatOpen, musicOpen, chatReady, chatEnabled,
+    consentVersion, policyUrl, storedConsent, hasPolicyDocument, legacyPolicyUrl,
+    radioUrl: broadcast.radioEnabled === false ? '' : broadcast.radioUrl || defaultSources.radioUrl,
+    videoUrl: phase === 'replay' ? broadcast.replayUrl || defaultSources.replayUrl : broadcast.liveUrl || defaultSources.liveUrl,
+    adminSettings: { broadcast, defaultSources, greetings: { enabled: greetingsEnabled, maxUrl, links: extraLinks } },
   }
 }
 
@@ -113,8 +141,8 @@ async function digest(text) {
   return Array.from(new Uint8Array(value), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function passwordAuthorized(request, secret) {
-  const authorization = request.headers.get('Authorization') || ''
+async function passwordAuthorized(request, secret, header = 'Authorization') {
+  const authorization = request.headers.get(header) || ''
   if (!secret || authorization.length > 520 || !authorization.startsWith('Bearer ')) return false
   const [expected, actual] = await Promise.all([digest(secret), digest(authorization.slice(7))])
   let mismatch = 0
@@ -224,16 +252,24 @@ async function listChat(env, url) {
   const requestedLimit = Number(url.searchParams.get('limit'))
   const limit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, PAGE_SIZE) : PAGE_SIZE
   const [messages, stamp] = await Promise.all([
-    rows(env.DB, 'SELECT seq, id, first, last, company, message, created, photo FROM messages WHERE seq < ? ORDER BY seq DESC LIMIT ?', cursor, limit + 1),
+    chatPage(env, cursor, limit, false),
     first(env.DB, "SELECT value FROM settings WHERE name = 'messages_stamp'"),
   ])
   return json({ messages: messages.slice(0, limit), next: messages.length > limit ? messages[limit - 1].seq : null, stamp: stamp?.value || '' })
 }
 
-async function readPhoto(env, id) {
+function chatPage(env, before, limit, hidden) {
+  return rows(env.DB, `SELECT seq, id, first, last, company, message, created, photo FROM messages
+    WHERE seq < ? AND EXISTS (SELECT 1 FROM hidden_messages WHERE message_id = messages.id) = ?
+    ORDER BY seq DESC LIMIT ?`, before, Number(hidden), limit + 1)
+}
+
+async function readPhoto(env, id, includeHidden = false) {
   if (!idPattern.test(id)) return fail(404, 'Фото не найдено.')
   const chunks = await rows(env.DB, `SELECT m.photo, p.bytes FROM messages m JOIN photo_chunks p
-    ON p.message_id = m.id WHERE m.id = ? ORDER BY p.part`, id)
+    ON p.message_id = m.id WHERE m.id = ?
+      AND (? = 1 OR NOT EXISTS (SELECT 1 FROM hidden_messages WHERE message_id = m.id))
+    ORDER BY p.part`, id, Number(includeHidden))
   if (!chunks.length) return fail(404, 'Фото не найдено.')
   const bytes = chunks.map(row => new Uint8Array(row.bytes))
   return new Response(new Blob(bytes), { headers: {
@@ -243,16 +279,16 @@ async function readPhoto(env, id) {
 
 const upsert = 'INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value'
 
-async function chatConsentEditor(request, env) {
+async function chatConsentEditor(request, env, header = 'Authorization') {
   const { method } = request
   if (method !== 'GET' && method !== 'POST') return fail(405, 'Метод не поддерживается.')
   const secret = env.CHAT_SETTINGS_PASSWORD
   if (!secret) return fail(503, 'Пароль для страницы согласия не настроен.')
-  if (!request.headers.get('Authorization')?.startsWith('Bearer ')) return fail(401, 'Введите пароль.')
+  if (!request.headers.get(header)?.startsWith('Bearer ')) return fail(401, 'Введите пароль.')
   if (!await rateLimit(request, env, 'chat-consent-editor-' + method, 2, Date.now(), 'editor')) {
     return fail(429, 'Подождите несколько секунд и попробуйте снова.')
   }
-  if (!await passwordAuthorized(request, secret)) return fail(401, 'Пароль не принят.')
+  if (!await passwordAuthorized(request, secret, header)) return fail(401, 'Пароль не принят.')
   const current = await config(env)
   if (method === 'GET') return json(await consentEditorState(env, current))
 
@@ -285,15 +321,83 @@ async function consentEditorState(env, state) {
   return { policyText: await readPolicyText(env, state), version: state.consentVersion, chatOpen: state.chatOpen }
 }
 
+function optionalLink(value, parse = httpsUrl) {
+  if (typeof value !== 'string' || value.length > linkLength) return null
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  const parsed = parse(trimmed)
+  const url = parsed?.href || parsed
+  return url && url.length <= linkLength ? url : null
+}
+
+async function saveBroadcast(request, env) {
+  const data = await formData(request, 64 * 1024)
+  const phase = data?.get('phase')
+  const liveUrl = optionalLink(data?.get('liveUrl'), facecastLink)
+  const replayUrl = optionalLink(data?.get('replayUrl'), facecastLink)
+  const radioUrl = optionalLink(data?.get('radioUrl'))
+  if (!moods.has(phase)) return fail(400, 'Выберите режим эфира.')
+  if (liveUrl === null || replayUrl === null) return fail(400, 'Укажите HTTPS-ссылку на плеер Facecast.')
+  if (radioUrl === null) return fail(400, 'Укажите HTTPS-ссылку на радиопоток.')
+  const value = JSON.stringify({ liveUrl, replayUrl, radioUrl, radioEnabled: data.has('radioEnabled') })
+  await env.DB.batch([env.DB.prepare(upsert).bind('phase', phase), env.DB.prepare(upsert).bind('broadcast_links', value)])
+  return json({ ok: true })
+}
+
+async function saveGreetings(request, env) {
+  const data = await formData(request, 256 * 1024)
+  const maxUrl = optionalLink(data?.get('maxUrl'))
+  if (maxUrl === null || (maxUrl && !/(?:^|\.)max\.ru$/.test(new URL(maxUrl).hostname))) {
+    return fail(400, 'Укажите HTTPS-ссылку на MAX.')
+  }
+  const labels = data.getAll('linkLabel')
+  const urls = data.getAll('linkUrl')
+  if (labels.length !== urls.length || labels.length > maxExtraLinks) return fail(400, 'Можно добавить до шести дополнительных ссылок.')
+  const links = []
+  for (const [index, rawLabel] of labels.entries()) {
+    const label = typeof rawLabel === 'string' ? rawLabel.trim() : ''
+    const url = optionalLink(urls[index])
+    if (!label || label.length > 50 || !url) return fail(400, 'У каждой дополнительной ссылки укажите название и HTTPS-адрес.')
+    links.push({ label, url })
+  }
+  const value = JSON.stringify({ enabled: data.has('enabled'), maxUrl, links })
+  await change(env.DB, upsert, 'greetings_links', value)
+  return json({ ok: true })
+}
+
 async function admin(request, env, url) {
   if (!await passwordAuthorized(request, env.ADMIN_TOKEN)) return fail(401, 'Ключ администратора не принят.')
   const { pathname } = url
+  if (pathname === '/api/admin/chat-consent') return await chatConsentEditor(request, env, 'X-Chat-Policy-Code')
   if (request.method === 'GET' && pathname === '/api/admin/state') {
     const state = await config(env)
     const cursor = Number(url.searchParams.get('before'))
     const before = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : Number.MAX_SAFE_INTEGER
-    const messages = await rows(env.DB, 'SELECT seq, id, first, last, company, message, created, photo FROM messages WHERE seq < ? ORDER BY seq DESC LIMIT ?', before, PAGE_SIZE + 1)
-    return json({ phase: state.manual, chatOpen: state.chatOpen, chatReady: Boolean(state.policyUrl && env.CHAT_ENABLED !== 'false'), messages: messages.slice(0, PAGE_SIZE), next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null })
+    const messages = await chatPage(env, before, PAGE_SIZE, url.searchParams.get('hidden') === 'yes')
+    return json({
+      phase: state.manual, chatOpen: state.chatOpen, chatReady: state.chatReady, chatEnabled: state.chatEnabled,
+      ...state.adminSettings, messages: messages.slice(0, PAGE_SIZE),
+      next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null,
+    })
+  }
+  if (request.method === 'GET' && pathname === '/api/admin/music') {
+    const before = Number(url.searchParams.get('before'))
+    const beforeId = url.searchParams.get('beforeId')
+    const hasCursor = Number.isSafeInteger(before) && before > 0 && idPattern.test(beforeId)
+    const items = await rows(env.DB, `SELECT id, song, created FROM music WHERE (created, id) < (?, ?)
+      ORDER BY created DESC, id DESC LIMIT ?`,
+    hasCursor ? before : Number.MAX_SAFE_INTEGER, hasCursor ? beforeId : '', PAGE_SIZE + 1)
+    const next = items.length > PAGE_SIZE ? items[PAGE_SIZE - 1] : null
+    return json({ items: items.slice(0, PAGE_SIZE), next: next && { before: next.created, beforeId: next.id } })
+  }
+  if (request.method === 'POST' && pathname === '/api/admin/broadcast') return await saveBroadcast(request, env)
+  if (request.method === 'POST' && pathname === '/api/admin/greetings') return await saveGreetings(request, env)
+  if (request.method === 'POST' && pathname === '/api/admin/chat-settings') {
+    const data = await formData(request, 8192)
+    const chat = data?.get('chat')
+    if (!['open', 'closed'].includes(chat)) return fail(400, 'Выберите режим отправки в чат.')
+    await change(env.DB, upsert, 'chat', chat)
+    return json({ ok: true })
   }
   if (request.method === 'GET' && pathname === '/api/admin/music.csv') {
     const items = await rows(env.DB, 'SELECT song, created FROM music ORDER BY created DESC')
@@ -312,10 +416,31 @@ async function admin(request, env, url) {
     await env.DB.batch([env.DB.prepare(upsert).bind('phase', phase), env.DB.prepare(upsert).bind('chat', chat)])
     return json({ ok: true })
   }
-  if (request.method === 'DELETE' && pathname.startsWith('/api/admin/chat/')) {
-    const id = pathname.split('/').at(-1)
+  const photo = pathname.match(/^\/api\/admin\/photo\/([^/]+)$/)
+  if (request.method === 'GET' && photo) return await readPhoto(env, photo[1], true)
+  const message = pathname.match(/^\/api\/admin\/chat\/([^/]+)$/)
+  if (message && request.method === 'PATCH') {
+    const id = message[1]
+    if (!idPattern.test(id) || !await first(env.DB, 'SELECT id FROM messages WHERE id = ?', id)) {
+      return fail(404, 'Сообщение не найдено.')
+    }
+    const data = await formData(request, 1024)
+    const visibility = data?.get('visibility')
+    if (!['active', 'hidden'].includes(visibility)) return fail(400, 'Выберите видимость сообщения.')
+    const statement = visibility === 'hidden'
+      ? 'INSERT OR IGNORE INTO hidden_messages (message_id) VALUES (?)'
+      : 'DELETE FROM hidden_messages WHERE message_id = ?'
+    await env.DB.batch([
+      env.DB.prepare(statement).bind(id),
+      env.DB.prepare(upsert).bind('messages_stamp', crypto.randomUUID()),
+    ])
+    return json({ ok: true })
+  }
+  if (message && request.method === 'DELETE') {
+    const id = message[1]
     if (!idPattern.test(id)) return fail(400, 'Некорректный идентификатор.')
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM hidden_messages WHERE message_id = ?').bind(id),
       env.DB.prepare('DELETE FROM photo_chunks WHERE message_id = ?').bind(id),
       env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(id),
       env.DB.prepare(upsert).bind('messages_stamp', crypto.randomUUID()),
@@ -333,7 +458,8 @@ export function createWorker(assetResponse) {
       try {
         if (!path.startsWith('/api/')) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Метод не поддерживается.')
-          return await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': csp }, request.headers.get('Range'))
+          const policy = ['/admin', '/admin/', '/admin.html'].includes(path) ? csp.replace("img-src 'self'", "img-src 'self' blob:") : csp
+          return await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy }, request.headers.get('Range'))
             || fail(404, 'Страница не найдена.')
         }
         if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -343,7 +469,7 @@ export function createWorker(assetResponse) {
           }
         }
         if (path === '/api/config' && request.method === 'GET') {
-          const { manual, storedConsent, hasPolicyDocument, legacyPolicyUrl, ...publicConfig } = await config(env)
+          const { manual, storedConsent, hasPolicyDocument, legacyPolicyUrl, adminSettings, chatReady, chatEnabled, ...publicConfig } = await config(env)
           const response = json(publicConfig)
           if (!/(?:^|;\s*)rusal_client=[a-f0-9-]{36}(?:;|$)/.test(request.headers.get('Cookie') || '')) {
             const secure = url.protocol === 'https:' ? '; Secure' : ''

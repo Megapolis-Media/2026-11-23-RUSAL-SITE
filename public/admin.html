@@ -4,45 +4,151 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Управление эфиром — Новогодний экспресс РУСАЛ FM</title>
+  <title>Управление эфиром — РУСАЛ FM</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin.css">
   <script type="module" src="/admin.js"></script>
 </head>
 <body>
-  <header class="header"><div class="wrap header-inner"><a class="brand" href="/" aria-label="На главную"><img src="/assets/rusal.png" alt="РУСАЛ" width="461" height="212"></a><a href="/">К эфиру</a></div></header>
-  <main class="wrap chat">
-    <h2>Управление эфиром</h2>
-    <p class="form-status" id="admin-status" role="status"></p>
-    <form id="admin-login" class="activity admin-block">
-      <label>Ключ администратора <input required name="token" type="password" autocomplete="off"></label>
+  <header class="header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="На главную"><img src="/assets/rusal.png" alt="РУСАЛ" width="461" height="212"></a>
+      <a href="/">К эфиру</a>
+    </div>
+  </header>
+  <main class="wrap admin-page">
+    <div class="admin-heading">
+      <h1>Управление эфиром</h1>
+      <button class="text-button" type="button" id="admin-exit" hidden>Выйти</button>
+    </div>
+    <p class="form-status admin-status" id="admin-status" role="status"></p>
+    <form id="admin-login" class="admin-card admin-form" method="post">
+      <label>Ключ администратора <input required name="token" type="password" maxlength="500" autocomplete="current-password"></label>
       <button class="button" type="submit">Войти</button>
     </form>
+
     <div id="admin-content" hidden>
-      <form id="admin-settings" class="activity admin-block">
-        <h3>Настройки</h3>
-        <label>Режим эфира
-          <select name="phase">
-            <option value="auto">По расписанию</option>
-            <option value="before">До эфира</option>
-            <option value="live">Прямой эфир</option>
-            <option value="replay">Запись</option>
-          </select>
-        </label>
-        <label>Отправка в чат
-          <select name="chat"><option value="open">Открыта</option><option value="closed">Закрыта</option></select>
-        </label>
-        <p id="chat-config-note" hidden>Проверьте публикацию политики в <a href="/chat-consent">редакторе</a> и параметр CHAT_ENABLED на сервере.</p>
-        <button class="button" type="submit">Сохранить настройки</button>
-        <button class="text-button" type="button" id="download-music">Скачать заявки CSV</button>
-        <button class="text-button" type="button" id="admin-exit">Выйти</button>
-      </form>
-      <section class="activity admin-block" aria-labelledby="moderation">
-        <h3 id="moderation">Сообщения чата</h3>
-        <ul id="admin-messages" class="messages"></ul>
-        <p id="empty-admin" hidden>Сообщений пока нет.</p>
-        <button id="admin-older" class="text-button" hidden>Загрузить ранние сообщения</button>
+      <div class="admin-tabs" role="tablist" id="admin-tabs" aria-label="Разделы управления">
+        <button type="button" role="tab" id="chat-tab" aria-controls="admin-chat" aria-selected="true">Чат</button>
+        <button type="button" role="tab" id="music-tab" aria-controls="admin-music" aria-selected="false" tabindex="-1">Музыкальные заявки</button>
+        <button type="button" role="tab" id="broadcast-tab" aria-controls="admin-broadcast" aria-selected="false" tabindex="-1">Эфир и радио</button>
+        <button type="button" role="tab" id="greetings-tab" aria-controls="admin-greetings" aria-selected="false" tabindex="-1">Видеопоздравления</button>
+      </div>
+      <section id="admin-chat" role="tabpanel" aria-labelledby="chat-tab">
+        <div class="admin-tabs admin-subtabs" role="tablist" id="chat-tabs" aria-label="Настройки чата">
+          <button type="button" role="tab" id="messages-tab" aria-controls="chat-moderation" aria-selected="true">Модерация</button>
+          <button type="button" role="tab" id="policy-tab" aria-controls="chat-policy-panel" aria-selected="false" tabindex="-1">Персональные данные</button>
+        </div>
+        <section class="admin-card" id="chat-moderation" role="tabpanel" aria-labelledby="messages-tab">
+          <h2>Сообщения чата</h2>
+          <form id="admin-chat-settings" class="admin-row" method="post">
+            <label>Отправка в чат
+              <select name="chat">
+                <option value="open">Разрешена</option>
+                <option value="closed">Закрыта</option>
+              </select>
+            </label>
+            <button type="submit" class="button">Сохранить</button>
+          </form>
+          <p id="chat-config-note" class="admin-help" hidden>Чтобы открыть чат, опубликуйте политику в разделе «Персональные данные». Отправка также должна быть разрешена на сервере.</p>
+          <div class="admin-row admin-list-controls">
+            <label>Показать
+              <select id="chat-filter">
+                <option value="active">Опубликованные</option>
+                <option value="hidden">Скрытые</option>
+              </select>
+            </label>
+            <button id="refresh-chat" class="text-button" type="button">Обновить</button>
+          </div>
+          <ul id="admin-messages" class="admin-messages" aria-label="Сообщения"></ul>
+          <p id="empty-admin" class="admin-help" hidden>Сообщений пока нет.</p>
+          <button id="admin-older" class="text-button" type="button" hidden>Загрузить ещё</button>
+        </section>
+        <section class="admin-card" id="chat-policy-panel" role="tabpanel" aria-labelledby="policy-tab" hidden>
+          <h2>Политика обработки персональных данных</h2>
+          <p class="admin-help">Текст публикуется на странице, на которую ведёт ссылка рядом с галочкой в чате.</p>
+          <p class="form-status" id="consent-settings-status" role="status"></p>
+          <form class="consent-settings-form" id="consent-login" method="post">
+            <label for="consent-password">Код доступа к политике</label>
+            <div class="consent-password-row">
+              <input id="consent-password" name="password" type="password" autocomplete="current-password" maxlength="500" required>
+              <button class="text-button" id="toggle-consent-password" type="button" aria-controls="consent-password">Показать</button>
+            </div>
+            <button class="button" name="login" type="submit">Открыть редактор</button>
+          </form>
+          <form class="consent-settings-form" id="consent-editor" method="post" hidden>
+            <label for="edit-policy-text">Полный текст политики</label>
+            <textarea id="edit-policy-text" name="policyText" rows="12" maxlength="60000" required></textarea>
+            <div class="consent-settings-actions">
+              <button class="button" name="save" type="submit">Сохранить и опубликовать</button>
+              <button class="text-button" id="consent-exit" type="button">Закрыть редактор</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <section class="admin-card" id="admin-music" role="tabpanel" aria-labelledby="music-tab" hidden>
+        <div class="admin-heading">
+          <h2>Музыкальные заявки</h2>
+          <button class="button" type="button" id="download-music">Скачать CSV</button>
+        </div>
+        <table class="admin-music-table">
+          <thead><tr><th scope="col">Песня и исполнитель</th><th scope="col">Дата и время (мск)</th></tr></thead>
+          <tbody id="admin-music-rows"></tbody>
+        </table>
+        <p id="empty-music" class="admin-help" hidden>Заявок пока нет.</p>
+        <button id="music-older" class="text-button" type="button" hidden>Загрузить ещё</button>
+      </section>
+
+      <section class="admin-card" id="admin-broadcast" role="tabpanel" aria-labelledby="broadcast-tab" hidden>
+        <h2>Эфир и радио</h2>
+        <form class="admin-form" id="broadcast-form" method="post">
+          <label>Режим эфира
+            <select name="phase">
+              <option value="auto">По расписанию</option>
+              <option value="before">До эфира</option>
+              <option value="live">Прямой эфир</option>
+              <option value="replay">Запись</option>
+            </select>
+          </label>
+          <label>Facecast для прямого эфира <input name="liveUrl" type="url" maxlength="2000" autocomplete="off"></label>
+          <label>Facecast для записи <input name="replayUrl" type="url" maxlength="2000" autocomplete="off"></label>
+          <label><span>Показывать радио</span><input name="radioEnabled" type="checkbox" checked></label>
+          <label>Ссылка на радиопоток <input name="radioUrl" type="url" maxlength="2000" autocomplete="off"></label>
+          <p class="admin-help">Пустое поле оставляет ссылку из настроек сервера, если она задана.</p>
+          <button class="button" type="submit">Сохранить</button>
+        </form>
+      </section>
+
+      <section class="admin-card" id="admin-greetings" role="tabpanel" aria-labelledby="greetings-tab" hidden>
+        <h2>Видеопоздравления</h2>
+        <form class="admin-form" id="greetings-form" method="post">
+          <label><span>Принимать видеопоздравления в даты марафона</span><input name="enabled" type="checkbox" checked></label>
+          <label>Ссылка на MAX <input name="maxUrl" type="url" maxlength="2000" autocomplete="off"></label>
+          <p class="admin-help">Ссылка MAX также используется в шапке сайта. Остальные ссылки появятся в окне видеопоздравлений.</p>
+          <div id="greetings-links"></div>
+          <div class="admin-actions">
+            <button class="text-button" type="button" id="add-greeting-link">Добавить ссылку</button>
+            <button class="button" type="submit">Сохранить</button>
+          </div>
+        </form>
+        <template id="greeting-link-template">
+          <div class="admin-link-row">
+            <label>Название <input name="linkLabel" required maxlength="50" placeholder="Например, Telegram"></label>
+            <label>Ссылка <input name="linkUrl" type="url" required maxlength="2000"></label>
+            <button type="button" class="text-button">Убрать ссылку</button>
+          </div>
+        </template>
       </section>
     </div>
+
+    <dialog id="admin-photo" class="admin-photo" aria-labelledby="admin-photo-title">
+      <div class="admin-heading">
+        <h2 id="admin-photo-title">Фото к сообщению</h2>
+        <form method="dialog"><button class="text-button">Закрыть</button></form>
+      </div>
+      <img alt="Вложение к сообщению">
+    </dialog>
   </main>
 </body>
 </html>
