@@ -4,6 +4,7 @@ const MAX_END = Date.parse('2026-12-19T00:00:00+03:00')
 const MAX_PHOTO = 5 * 1024 * 1024
 const CHUNK_BYTES = 512 * 1024
 const PAGE_SIZE = 30
+const adminSessionLifetime = 8 * 60 * 60 * 1000
 const broadcastPhases = new Set(['before', 'live', 'replay'])
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
 const dateFormatter = new Intl.DateTimeFormat('ru-RU', {
@@ -137,10 +138,13 @@ async function digest(text) {
   return Array.from(new Uint8Array(value), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function passwordAuthorized(request, secret) {
+function bearerToken(request) {
   const authorization = request.headers.get('Authorization') || ''
-  if (!secret || authorization.length > 520 || !authorization.startsWith('Bearer ')) return false
-  const [expected, actual] = await Promise.all([digest(secret), digest(authorization.slice(7))])
+  return authorization.length <= 507 && authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
+}
+
+async function passwordMatches(candidate, secret) {
+  const [expected, actual] = await Promise.all([digest(secret), digest(candidate)])
   let mismatch = 0
   for (let i = 0; i < expected.length; i++) mismatch |= expected.charCodeAt(i) ^ actual.charCodeAt(i)
   return mismatch === 0
@@ -162,6 +166,29 @@ async function rateLimit(request, env, route, seconds, now, client = visitorKey(
       .bind(route, visitor, slot, (slot + 2) * seconds * 1000),
   ])
   return result[1].meta.changes > 0
+}
+
+function adminSessionHash(token, secret) {
+  return digest('admin-session:' + secret + ':' + token)
+}
+
+async function adminLogin(request, env) {
+  const secret = env.ADMIN_TOKEN
+  if (!secret) return fail(503, 'Пароль администратора не настроен.')
+  const candidate = bearerToken(request)
+  if (!candidate) return fail(401, 'Введите пароль администратора.')
+  const now = Date.now()
+  if (!await rateLimit(request, env, 'admin-login', 5, now, 'admin-login')) {
+    return fail(429, 'Повторите вход через несколько секунд.')
+  }
+  if (!await passwordMatches(candidate, secret)) return fail(401, 'Пароль администратора не принят.')
+  const token = crypto.randomUUID()
+  const hash = await adminSessionHash(token, secret)
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM admin_sessions WHERE expires <= ?').bind(now),
+    env.DB.prepare('INSERT INTO admin_sessions (token_hash, expires) VALUES (?, ?)').bind(hash, now + adminSessionLifetime),
+  ])
+  return json({ token })
 }
 
 async function submitMusic(request, env, now) {
@@ -275,18 +302,6 @@ async function readPhoto(env, id, includeHidden = false) {
 
 const upsert = 'INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value'
 
-async function standaloneConsentEditor(request, env) {
-  if (request.method !== 'GET' && request.method !== 'POST') return fail(405, 'Метод не поддерживается.')
-  const secret = env.CHAT_SETTINGS_PASSWORD
-  if (!secret) return fail(503, 'Пароль для страницы согласия не настроен.')
-  if (!request.headers.get('Authorization')?.startsWith('Bearer ')) return fail(401, 'Введите пароль.')
-  if (!await rateLimit(request, env, 'chat-consent-editor-' + request.method, 2, Date.now(), 'editor')) {
-    return fail(429, 'Подождите несколько секунд и попробуйте снова.')
-  }
-  if (!await passwordAuthorized(request, secret)) return fail(401, 'Пароль не принят.')
-  return await chatConsentEditor(request, env)
-}
-
 async function chatConsentEditor(request, env) {
   const { method } = request
   if (method !== 'GET' && method !== 'POST') return fail(405, 'Метод не поддерживается.')
@@ -353,8 +368,18 @@ async function saveGreetings(request, env) {
 }
 
 async function admin(request, env, url) {
-  if (!await passwordAuthorized(request, env.ADMIN_TOKEN)) return fail(401, 'Ключ администратора не принят.')
   const { pathname } = url
+  if (pathname === '/api/admin/login' && request.method === 'POST') return await adminLogin(request, env)
+  const token = bearerToken(request)
+  if (!env.ADMIN_TOKEN || !idPattern.test(token)) return fail(401, 'Войдите в панель администратора.')
+  const hash = await adminSessionHash(token, env.ADMIN_TOKEN)
+  if (!await first(env.DB, 'SELECT token_hash FROM admin_sessions WHERE token_hash = ? AND expires > ?', hash, Date.now())) {
+    return fail(401, 'Сессия истекла. Войдите в панель администратора.')
+  }
+  if (pathname === '/api/admin/logout' && request.method === 'POST') {
+    await change(env.DB, 'DELETE FROM admin_sessions WHERE token_hash = ?', hash)
+    return json({ ok: true })
+  }
   if (pathname === '/api/admin/chat-consent') return await chatConsentEditor(request, env)
   if (request.method === 'GET' && pathname === '/api/admin/state') {
     const state = await config(env)
@@ -437,6 +462,9 @@ export function createWorker(assetResponse) {
       try {
         if (!path.startsWith('/api/')) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Метод не поддерживается.')
+          if (['/chat-consent', '/chat-consent/', '/chat-consent.html'].includes(path)) {
+            return new Response(null, { status: 302, headers: { ...security, Location: '/admin', 'Cache-Control': 'no-store' } })
+          }
           const policy = ['/admin', '/admin/', '/admin.html'].includes(path) ? csp.replace("img-src 'self'", "img-src 'self' blob:") : csp
           return await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy }, request.headers.get('Range'))
             || fail(404, 'Страница не найдена.')
@@ -461,7 +489,6 @@ export function createWorker(assetResponse) {
           return json({ policyText: await readPolicyText(env, state), legacyPolicyUrl: state.legacyPolicyUrl })
         }
         if (!env.DB) return fail(503, 'Хранилище временно недоступно.')
-        if (path === '/api/chat-consent') return await standaloneConsentEditor(request, env)
         if (path.startsWith('/api/admin/')) return await admin(request, env, url)
         if (path === '/api/music' && request.method === 'POST') return await submitMusic(request, env, Date.now())
         if (path === '/api/chat' && request.method === 'POST') return await submitChat(request, env, Date.now())

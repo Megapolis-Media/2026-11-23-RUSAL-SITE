@@ -30,11 +30,11 @@ function report(error) {
   if (error.name !== 'AbortError') status(error.message, true)
 }
 
-async function adminApi(path, options) {
+async function adminApi(path, options, credential = token) {
   const active = session
   const response = await fetch('/api/admin/' + path, {
     ...options, signal: active.signal, cache: 'no-store',
-    headers: { ...options?.headers, Authorization: 'Bearer ' + token },
+    headers: { Authorization: 'Bearer ' + credential },
   })
   if (active.signal.aborted) throw active.signal.reason
   if (!response.ok) {
@@ -261,9 +261,10 @@ const resetChatTabs = setupTabs('chat-tabs', tab => {
 login.addEventListener('submit', event => {
   event.preventDefault()
   withButton(login.querySelector('[type=submit]'), async () => {
-    token = login.elements.token.value
     session = new AbortController()
     try {
+      const signedIn = await adminApi('login', { method: 'POST' }, login.elements.password.value)
+      token = (await signedIn.json()).token
       const state = await (await adminApi('state')).json()
       loadForms(state)
       renderChat(state, false)
@@ -275,13 +276,13 @@ login.addEventListener('submit', event => {
       status('')
     } catch (error) {
       token = ''
-      login.elements.token.focus()
+      login.elements.password.focus()
       throw error
     }
   })
 })
 
-get('admin-exit').addEventListener('click', () => {
+function clearAdmin() {
   session.abort()
   token = ''
   chatRequest += 1
@@ -303,8 +304,18 @@ get('admin-exit').addEventListener('click', () => {
   get('admin-content').hidden = true
   get('admin-exit').hidden = true
   login.hidden = false
-  login.elements.token.focus()
+  login.elements.password.focus()
   status('Вы вышли из панели.')
+}
+
+get('admin-exit').addEventListener('click', event => {
+  withButton(event.currentTarget, async () => {
+    try {
+      await adminApi('logout', { method: 'POST' })
+    } finally {
+      clearAdmin()
+    }
+  })
 })
 
 function bindSettings(form, path, afterSave) {
