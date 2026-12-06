@@ -9,6 +9,8 @@ const defaultRadio = 'https://m5m128.hostingradio.ru:8074/m5m128.mp3'
 const radio = get('radio')
 const radioToggle = get('radio-toggle')
 const radioVolume = get('radio-volume')
+const maxContact = get('max-contact')
+const maxSend = get('max-send')
 const scenery = get('scenery')
 const heroDoor = scenery.querySelector('.hero-doors .carriage-leaf--left')
 const heroMotion = get('hero-motion')
@@ -37,12 +39,6 @@ const reducedFeedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let nextFeedPage = null
 let feedRequest = 0
 let latestMessages = []
-
-for (const link of document.querySelectorAll('[data-max]')) {
-  link.href = maxLink
-  link.target = '_blank'
-  link.rel = 'noopener'
-}
 
 for (const button of document.querySelectorAll('.table-hotspot')) {
   const dialog = get(button.getAttribute('aria-controls'))
@@ -228,7 +224,7 @@ function updateVideo() {
   loadedVideo = url
   video.querySelector('iframe')?.remove()
   const frame = document.createElement('iframe')
-  frame.title = current.phase === 'replay' ? 'Запись эфира Facecast' : 'Видеотрансляция Facecast'
+  frame.title = 'Видеоплеер Facecast'
   frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media'
   frame.allowFullscreen = true
   frame.referrerPolicy = 'strict-origin-when-cross-origin'
@@ -249,7 +245,7 @@ function updateVideo() {
 }
 watchBroadcast.addEventListener('click', () => {
   if (!current.videoUrl) {
-    watchStatus.textContent = current.phase === 'replay' ? 'Запись эфира пока недоступна.'
+    watchStatus.textContent = current.phase === 'replay' ? 'Видео пока недоступно.'
       : current.phase === 'live' ? 'Видеотрансляция пока недоступна.'
         : 'Видеотрансляция начнётся 23 декабря в 8:00 мск.'
     watchStatus.hidden = false
@@ -283,6 +279,18 @@ chatContinue.addEventListener('click', () => {
 })
 chatDialogClose.addEventListener('click', () => chatDialog.close())
 
+function updateGreetings(data) {
+  const maxUrl = data.maxUrl ?? maxLink
+  for (const link of [maxContact, maxSend]) {
+    if (maxUrl) link.href = maxUrl
+    else link.removeAttribute('href')
+  }
+  const accepting = Boolean(data.maxOpen && maxUrl)
+  maxContact.hidden = !maxUrl
+  maxSend.hidden = !accepting
+  get('max-closed').hidden = accepting
+}
+
 function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
   if (current.consentVersion && current.consentVersion !== data.consentVersion && chatForm.elements.consent.checked) {
@@ -290,11 +298,15 @@ function applyConfig(data) {
     if (chatDialog.open) showStatus('chat-dialog-status', 'Политика обновилась. Проверьте её и подтвердите согласие ещё раз.')
   }
   current = data
-  watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть запись' : 'Смотреть эфир'
+  updateGreetings(data)
+  watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть видео' : 'Смотреть эфир'
   for (const section of document.querySelectorAll('[data-promo]')) section.hidden = data.phase === 'replay'
-  get('max-send').hidden = !data.maxOpen
-  get('max-closed').hidden = data.maxOpen
-  radioSource = data.radioUrl || defaultRadio
+  const newRadio = data.radioUrl ?? defaultRadio
+  if (newRadio !== radioSource && radioState !== 'idle') stopRadio()
+  radioSource = newRadio
+  radioToggle.hidden = !radioSource
+  radioVolume.closest('label').hidden = !radioSource
+  broadcastControls.toggleAttribute('data-radio-hidden', !radioSource)
   setForm(chatForm, data.chatOpen)
   const chatStatus = get('chat-status')
   if (!data.chatOpen && chatStatus.textContent !== chatClosed) showStatus('chat-status', chatClosed)
