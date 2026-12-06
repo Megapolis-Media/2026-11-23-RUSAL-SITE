@@ -10,7 +10,7 @@ const radio = get('radio')
 const radioToggle = get('radio-toggle')
 const radioVolume = get('radio-volume')
 const maxContact = get('max-contact')
-const greetingsDestinations = get('greetings-destinations')
+const maxSend = get('max-send')
 const scenery = get('scenery')
 const heroDoor = scenery.querySelector('.hero-doors .carriage-leaf--left')
 const heroMotion = get('hero-motion')
@@ -224,7 +224,7 @@ function updateVideo() {
   loadedVideo = url
   video.querySelector('iframe')?.remove()
   const frame = document.createElement('iframe')
-  frame.title = current.phase === 'replay' ? 'Запись эфира Facecast' : 'Видеотрансляция Facecast'
+  frame.title = 'Видеоплеер Facecast'
   frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media'
   frame.allowFullscreen = true
   frame.referrerPolicy = 'strict-origin-when-cross-origin'
@@ -245,7 +245,7 @@ function updateVideo() {
 }
 watchBroadcast.addEventListener('click', () => {
   if (!current.videoUrl) {
-    watchStatus.textContent = current.phase === 'replay' ? 'Запись эфира пока недоступна.'
+    watchStatus.textContent = current.phase === 'replay' ? 'Видео пока недоступно.'
       : current.phase === 'live' ? 'Видеотрансляция пока недоступна.'
         : 'Видеотрансляция начнётся 23 декабря в 8:00 мск.'
     watchStatus.hidden = false
@@ -281,25 +281,14 @@ chatDialogClose.addEventListener('click', () => chatDialog.close())
 
 function updateGreetings(data) {
   const maxUrl = data.maxUrl ?? maxLink
-  maxContact.hidden = !maxUrl
-  if (maxUrl) maxContact.href = maxUrl
-  else maxContact.removeAttribute('href')
-  const links = data.greetingsLinks ?? (data.maxOpen && maxUrl ? [{ label: 'MAX', url: maxUrl }] : [])
-  if (JSON.stringify(links) !== JSON.stringify(current.greetingsLinks)) {
-    const buttons = links.map(({ label, url }) => {
-      const link = document.createElement('a')
-      link.className = 'button'
-      link.href = url
-      link.target = '_blank'
-      link.rel = 'noopener'
-      link.textContent = label
-      return link
-    })
-    greetingsDestinations.replaceChildren(...buttons)
+  for (const link of [maxContact, maxSend]) {
+    if (maxUrl) link.href = maxUrl
+    else link.removeAttribute('href')
   }
-  greetingsDestinations.hidden = !links.length
-  get('max-closed').hidden = !!links.length
-  return links
+  const accepting = Boolean(data.maxOpen && maxUrl)
+  maxContact.hidden = !maxUrl
+  maxSend.hidden = !accepting
+  get('max-closed').hidden = accepting
 }
 
 function applyConfig(data) {
@@ -308,8 +297,9 @@ function applyConfig(data) {
     chatForm.elements.consent.checked = false
     if (chatDialog.open) showStatus('chat-dialog-status', 'Политика обновилась. Проверьте её и подтвердите согласие ещё раз.')
   }
-  current = { ...data, greetingsLinks: updateGreetings(data) }
-  watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть запись' : 'Смотреть эфир'
+  current = data
+  updateGreetings(data)
+  watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть видео' : 'Смотреть эфир'
   for (const section of document.querySelectorAll('[data-promo]')) section.hidden = data.phase === 'replay'
   const newRadio = data.radioUrl ?? defaultRadio
   if (newRadio !== radioSource && radioState !== 'idle') stopRadio()

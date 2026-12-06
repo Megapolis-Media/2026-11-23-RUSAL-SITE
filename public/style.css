@@ -622,7 +622,7 @@ body:has(.scene-dialog[open]) { overflow: hidden; }
 .track-form input::placeholder { color: #55657a; }
 .track-form .button { margin-top: .85rem; min-height: 54px; font-size: .96rem; }
 .track-form .form-status:empty { display: none; }
-.greetings-destinations { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1.1rem; }
+.scene-dialog--greetings .button { margin-top: 1.1rem; }
 @media (max-width: 970px) {
   .wrap { width: calc(100% - 4rem); }
 }

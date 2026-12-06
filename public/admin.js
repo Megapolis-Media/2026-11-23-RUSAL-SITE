@@ -1,5 +1,3 @@
-import { initConsentEditor } from './chat-consent.js'
-
 const get = id => document.getElementById(id)
 const login = get('admin-login')
 const chatSettings = get('admin-chat-settings')
@@ -7,11 +5,9 @@ const chatFilter = get('chat-filter')
 const messages = get('admin-messages')
 const broadcast = get('broadcast-form')
 const greetings = get('greetings-form')
-const greetingLinks = get('greetings-links')
-const addGreeting = get('add-greeting-link')
+const policyForm = get('admin-policy-form')
+const policyRetry = get('retry-policy')
 const musicRows = get('admin-music-rows')
-const photoDialog = get('admin-photo')
-const photoImage = photoDialog.querySelector('img')
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
 })
@@ -21,7 +17,8 @@ let session
 let chatCursor = null
 let chatRequest = 0
 let musicCursor = null
-let photoRequest = 0
+let policyVersion = null
+let policyLoading = false
 
 function status(message, error = false) {
   const output = get('admin-status')
@@ -98,23 +95,38 @@ async function withButton(control, action) {
   }
 }
 
-function releasePhoto() {
-  const url = photoImage.getAttribute('src')
-  if (url) URL.revokeObjectURL(url)
-  photoImage.removeAttribute('src')
+const photoObserver = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting || !target.isConnected) continue
+    photoObserver.unobserve(target)
+    loadPhoto(target)
+  }
+}, { rootMargin: '160px' })
+
+async function loadPhoto(figure) {
+  try {
+    const data = await (await adminApi('photo/' + figure.dataset.photoId)).blob()
+    if (!figure.isConnected) return
+    const image = new Image()
+    image.alt = 'Фото к сообщению'
+    image.src = URL.createObjectURL(data)
+    figure.replaceChildren(image)
+    await image.decode()
+  } catch (error) {
+    if (!figure.isConnected || error.name === 'AbortError') return
+    const url = figure.querySelector('img')?.src
+    if (url) URL.revokeObjectURL(url)
+    figure.textContent = 'Фото недоступно'
+  }
 }
 
-photoDialog.addEventListener('close', () => {
-  if (!photoDialog.open) releasePhoto()
-})
-
-async function showPhoto(id) {
-  const request = ++photoRequest
-  const data = await (await adminApi('photo/' + id)).blob()
-  if (request !== photoRequest) return
-  releasePhoto()
-  photoImage.src = URL.createObjectURL(data)
-  if (!photoDialog.open) photoDialog.showModal()
+function clearMessages() {
+  for (const figure of messages.querySelectorAll('.admin-message-photo')) {
+    photoObserver.unobserve(figure)
+    const url = figure.querySelector('img')?.src
+    if (url) URL.revokeObjectURL(url)
+  }
+  messages.replaceChildren()
 }
 
 function renderMessage(message, hidden) {
@@ -135,7 +147,6 @@ function renderMessage(message, hidden) {
     get('refresh-chat').focus()
     status(feedback)
   }
-  if (message.photo) actions.append(button('Смотреть фото', () => showPhoto(message.id)))
   actions.append(button(hidden ? 'Восстановить' : 'Скрыть', () => moderate({
     method: 'PATCH', body: new URLSearchParams({ visibility: hidden ? 'active' : 'hidden' }),
   }, hidden ? 'Сообщение возвращено в чат.' : 'Сообщение перемещено в скрытые.')))
@@ -143,12 +154,20 @@ function renderMessage(message, hidden) {
     const question = message.photo ? 'Удалить сообщение с фотографией навсегда?' : 'Удалить сообщение навсегда?'
     if (window.confirm(question)) await moderate({ method: 'DELETE' }, 'Сообщение удалено.')
   }))
-  item.append(author, date, text, actions)
+  item.append(author, date, text)
+  if (message.photo) {
+    const figure = document.createElement('figure')
+    figure.className = 'admin-message-photo'
+    figure.dataset.photoId = message.id
+    item.append(figure)
+    photoObserver.observe(figure)
+  }
+  item.append(actions)
   return item
 }
 
 function renderChat(state, hidden, append = false) {
-  if (!append) messages.replaceChildren()
+  if (!append) clearMessages()
   messages.append(...state.messages.map(message => renderMessage(message, hidden)))
   chatCursor = state.next
   get('chat-config-note').hidden = state.chatReady
@@ -187,50 +206,56 @@ async function loadMusic(older = false) {
   })
 }
 
-function updateLinkButton() {
-  addGreeting.disabled = greetingLinks.children.length >= 6
+function policyStatus(message, error = false) {
+  const output = get('admin-policy-status')
+  output.textContent = message
+  output.dataset.error = String(error)
 }
 
-function addLink(link = { label: '', url: '' }, focus = false) {
-  const row = get('greeting-link-template').content.firstElementChild.cloneNode(true)
-  const name = row.querySelector('[name="linkLabel"]')
-  name.value = link.label
-  row.querySelector('[name="linkUrl"]').value = link.url
-  row.querySelector('button').addEventListener('click', () => {
-    row.remove()
-    updateLinkButton()
-    addGreeting.focus()
-  })
-  greetingLinks.append(row)
-  updateLinkButton()
-  if (focus) name.focus()
+function renderPolicy(data) {
+  policyVersion = data.version
+  policyForm.elements.policyText.value = data.policyText
+  get('chat-config-note').hidden = data.chatReady
+}
+
+async function loadPolicy() {
+  if (policyVersion !== null || policyLoading) return
+  const active = session
+  policyLoading = true
+  policyRetry.hidden = true
+  policyStatus('Загружаем текст…')
+  try {
+    const data = await (await adminApi('chat-consent')).json()
+    if (active.signal.aborted) return
+    renderPolicy(data)
+    policyForm.hidden = false
+    policyStatus('')
+  } catch (error) {
+    if (active.signal.aborted) return
+    policyStatus(error.message, true)
+    policyRetry.hidden = false
+  } finally {
+    if (!active.signal.aborted) policyLoading = false
+  }
 }
 
 function loadForms(state) {
   chatSettings.elements.chat.value = state.chatEnabled ? 'open' : 'closed'
-  broadcast.elements.phase.value = state.phase
-  broadcast.elements.radioEnabled.checked = state.broadcast.radioEnabled !== false
-  for (const name of ['liveUrl', 'replayUrl', 'radioUrl']) {
-    broadcast.elements[name].value = state.broadcast[name] || ''
+  broadcast.elements.radioEnabled.checked = state.broadcast.radioEnabled
+  for (const name of ['facecastUrl', 'radioUrl']) {
+    broadcast.elements[name].value = state.broadcast[name]
     broadcast.elements[name].placeholder = state.defaultSources[name]
   }
-  greetings.elements.enabled.checked = state.greetings.enabled
   greetings.elements.maxUrl.value = state.greetings.maxUrl
-  greetingLinks.replaceChildren()
-  for (const link of state.greetings.links) addLink(link)
-  updateLinkButton()
 }
 
 const resetTabs = setupTabs('admin-tabs', tab => {
   status('')
   if (tab.id === 'music-tab') loadMusic()
 })
-const resetChatTabs = setupTabs('chat-tabs', () => status(''))
-const lockConsent = initConsentEditor({
-  request: (code, options) => adminApi('chat-consent', {
-    ...options, headers: { 'X-Chat-Policy-Code': 'Bearer ' + code },
-  }),
-  onSave: () => loadChat().catch(report),
+const resetChatTabs = setupTabs('chat-tabs', tab => {
+  status('')
+  if (tab.id === 'policy-tab') loadPolicy()
 })
 
 login.addEventListener('submit', event => {
@@ -260,17 +285,21 @@ get('admin-exit').addEventListener('click', () => {
   session.abort()
   token = ''
   chatRequest += 1
-  photoRequest += 1
   chatCursor = null
   musicCursor = null
-  if (photoDialog.open) photoDialog.close()
-  releasePhoto()
-  lockConsent()
+  policyVersion = null
+  policyLoading = false
+  policyForm.reset()
+  policyForm.elements.policyText.readOnly = false
+  policyForm.hidden = true
+  policyRetry.hidden = true
+  policyStatus('')
   resetTabs()
   resetChatTabs()
   chatFilter.value = 'active'
   for (const form of [chatSettings, broadcast, greetings]) form.reset()
-  for (const list of [messages, musicRows, greetingLinks]) list.replaceChildren()
+  clearMessages()
+  musicRows.replaceChildren()
   get('admin-content').hidden = true
   get('admin-exit').hidden = true
   login.hidden = false
@@ -293,8 +322,30 @@ function bindSettings(form, path, afterSave) {
 bindSettings(chatSettings, 'chat-settings', loadChat)
 bindSettings(broadcast, 'broadcast')
 bindSettings(greetings, 'greetings')
+policyRetry.addEventListener('click', loadPolicy)
+policyForm.addEventListener('submit', event => {
+  event.preventDefault()
+  const active = session
+  const control = policyForm.querySelector('[type=submit]')
+  withButton(control, async () => {
+    const body = new FormData(policyForm)
+    body.set('version', policyVersion)
+    policyForm.elements.policyText.readOnly = true
+    policyStatus('Сохраняем…')
+    try {
+      const data = await (await adminApi('chat-consent', { method: 'POST', body })).json()
+      if (active.signal.aborted) return
+      renderPolicy(data)
+      policyStatus('Политика опубликована.')
+    } catch (error) {
+      if (!active.signal.aborted) policyStatus(error.message, true)
+    } finally {
+      if (!active.signal.aborted) policyForm.elements.policyText.readOnly = false
+    }
+  })
+})
 chatFilter.addEventListener('change', () => {
-  messages.replaceChildren()
+  clearMessages()
   get('empty-admin').hidden = true
   get('admin-older').hidden = true
   loadChat().catch(report)
@@ -302,7 +353,6 @@ chatFilter.addEventListener('change', () => {
 get('refresh-chat').addEventListener('click', event => withButton(event.currentTarget, loadChat))
 get('admin-older').addEventListener('click', event => withButton(event.currentTarget, () => loadChat(true)))
 get('music-older').addEventListener('click', () => loadMusic(true))
-addGreeting.addEventListener('click', () => addLink(undefined, true))
 
 get('download-music').addEventListener('click', event => withButton(event.currentTarget, async () => {
   const data = await (await adminApi('music.csv')).blob()

@@ -67,22 +67,12 @@
         <section class="admin-card" id="chat-policy-panel" role="tabpanel" aria-labelledby="policy-tab" hidden>
           <h2>Политика обработки персональных данных</h2>
           <p class="admin-help">Текст публикуется на странице, на которую ведёт ссылка рядом с галочкой в чате.</p>
-          <p class="form-status" id="consent-settings-status" role="status"></p>
-          <form class="consent-settings-form" id="consent-login" method="post">
-            <label for="consent-password">Код доступа к политике</label>
-            <div class="consent-password-row">
-              <input id="consent-password" name="password" type="password" autocomplete="current-password" maxlength="500" required>
-              <button class="text-button" id="toggle-consent-password" type="button" aria-controls="consent-password">Показать</button>
-            </div>
-            <button class="button" name="login" type="submit">Открыть редактор</button>
-          </form>
-          <form class="consent-settings-form" id="consent-editor" method="post" hidden>
+          <p class="form-status" id="admin-policy-status" role="status"></p>
+          <button type="button" class="text-button" id="retry-policy" hidden>Повторить загрузку</button>
+          <form class="admin-form" id="admin-policy-form" method="post" hidden>
             <label for="edit-policy-text">Полный текст политики</label>
             <textarea id="edit-policy-text" name="policyText" rows="12" maxlength="60000" required></textarea>
-            <div class="consent-settings-actions">
-              <button class="button" name="save" type="submit">Сохранить и опубликовать</button>
-              <button class="text-button" id="consent-exit" type="button">Закрыть редактор</button>
-            </div>
+            <button class="button" type="submit">Сохранить и опубликовать</button>
           </form>
         </section>
       </section>
@@ -103,16 +93,7 @@
       <section class="admin-card" id="admin-broadcast" role="tabpanel" aria-labelledby="broadcast-tab" hidden>
         <h2>Эфир и радио</h2>
         <form class="admin-form" id="broadcast-form" method="post">
-          <label>Режим эфира
-            <select name="phase">
-              <option value="auto">По расписанию</option>
-              <option value="before">До эфира</option>
-              <option value="live">Прямой эфир</option>
-              <option value="replay">Запись</option>
-            </select>
-          </label>
-          <label>Facecast для прямого эфира <input name="liveUrl" type="url" maxlength="2000" autocomplete="off"></label>
-          <label>Facecast для записи <input name="replayUrl" type="url" maxlength="2000" autocomplete="off"></label>
+          <label>Ссылка на плеер Facecast <input name="facecastUrl" type="url" maxlength="2000" autocomplete="off"></label>
           <label><span>Показывать радио</span><input name="radioEnabled" type="checkbox" checked></label>
           <label>Ссылка на радиопоток <input name="radioUrl" type="url" maxlength="2000" autocomplete="off"></label>
           <p class="admin-help">Пустое поле оставляет ссылку из настроек сервера, если она задана.</p>
@@ -123,32 +104,12 @@
       <section class="admin-card" id="admin-greetings" role="tabpanel" aria-labelledby="greetings-tab" hidden>
         <h2>Видеопоздравления</h2>
         <form class="admin-form" id="greetings-form" method="post">
-          <label><span>Принимать видеопоздравления в даты марафона</span><input name="enabled" type="checkbox" checked></label>
           <label>Ссылка на MAX <input name="maxUrl" type="url" maxlength="2000" autocomplete="off"></label>
-          <p class="admin-help">Ссылка MAX также используется в шапке сайта. Остальные ссылки появятся в окне видеопоздравлений.</p>
-          <div id="greetings-links"></div>
-          <div class="admin-actions">
-            <button class="text-button" type="button" id="add-greeting-link">Добавить ссылку</button>
-            <button class="button" type="submit">Сохранить</button>
-          </div>
+          <p class="admin-help">Эта ссылка используется в шапке сайта и в окне видеопоздравлений.</p>
+          <button class="button" type="submit">Сохранить</button>
         </form>
-        <template id="greeting-link-template">
-          <div class="admin-link-row">
-            <label>Название <input name="linkLabel" required maxlength="50" placeholder="Например, Telegram"></label>
-            <label>Ссылка <input name="linkUrl" type="url" required maxlength="2000"></label>
-            <button type="button" class="text-button">Убрать ссылку</button>
-          </div>
-        </template>
       </section>
     </div>
-
-    <dialog id="admin-photo" class="admin-photo" aria-labelledby="admin-photo-title">
-      <div class="admin-heading">
-        <h2 id="admin-photo-title">Фото к сообщению</h2>
-        <form method="dialog"><button class="text-button">Закрыть</button></form>
-      </div>
-      <img alt="Вложение к сообщению">
-    </dialog>
   </main>
 </body>
 </html>
