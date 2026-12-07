@@ -1,4 +1,7 @@
+import { createAdminSupport } from './admin-support.js'
+
 const get = id => document.getElementById(id)
+const centralSupport = createAdminSupport(adminApi)
 const login = get('admin-login')
 const chatSettings = get('admin-chat-settings')
 const chatFilter = get('chat-filter')
@@ -215,6 +218,7 @@ function loadForms(state) {
 const resetTabs = setupTabs('admin-tabs', tab => {
   status('')
   if (tab.id === 'music-tab') loadMusic()
+  if (tab.id === 'support-tab') centralSupport.activate()
 })
 login.addEventListener('submit', event => {
   event.preventDefault()
@@ -246,6 +250,7 @@ function clearAdmin() {
   chatRequest += 1
   chatCursor = null
   musicCursor = null
+  centralSupport.reset()
   resetTabs()
   chatFilter.value = 'active'
   for (const form of [chatSettings, broadcast, greetings]) form.reset()

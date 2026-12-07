@@ -1,6 +1,7 @@
 import { ChatHistory } from './chat-history.js'
 import { predictions } from './predictions.js'
 import { initCarriageMotion } from './carriage-motion.js'
+import { initSupport } from './support.js'
 
 const get = id => document.getElementById(id)
 const broadcastControls = document.querySelector('.broadcast-controls')
@@ -550,6 +551,7 @@ handleForm(chatForm, 'chat', 'chatOpen', 'chat-status', (form, id) => {
 
 initHeroMotion()
 initPredictionTrain()
+initSupport()
 function updateBroadcastSpace() {
   document.documentElement.style.setProperty('--broadcast-space', `${Math.ceil(broadcastControls.getBoundingClientRect().height + 8)}px`)
 }

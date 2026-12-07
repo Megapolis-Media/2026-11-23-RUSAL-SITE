@@ -14,6 +14,8 @@ async function assetsFrom(dir, prefix = '') {
 const assets = await assetsFrom('public')
 for (const asset of [
   '/admin.html', '/admin.js', '/admin.css',
+  '/support.js', '/support.css',
+  '/admin-support.js',
   '/index.html', '/app.js', '/chat-history.js', '/carriage-motion.js', '/carriage-motion.css',
   '/railway-preview.js', '/railway-preview.css', '/railway-model.js', '/snow.js',
   '/assets/express-carriage.webp', '/assets/new-year-express.mp4', '/assets/new-year-express-start.jpg',
@@ -28,10 +30,13 @@ for (const asset of [
 ]) {
   if (!assets[asset]) throw Error('Missing asset ' + asset)
 }
-const worker = (await readFile('server/worker.mjs', 'utf8')).replace('export function', 'function')
+const worker = (await readFile('server/worker.mjs', 'utf8'))
+  .replace("import { createSupportBridge } from './support.mjs'", '')
+  .replace('export function', 'function')
+const support = (await readFile('server/support.mjs', 'utf8')).replace('export function', 'function')
 const helpers = (await readFile('server/assets.mjs', 'utf8')).replaceAll('export function', 'function')
 await mkdir('dist/server', { recursive: true })
-await writeFile('dist/server/index.js', worker + '\n' + helpers + '\nconst files = ' + JSON.stringify(assets) + `
+await writeFile('dist/server/index.js', support + '\n' + worker + '\n' + helpers + '\nconst files = ' + JSON.stringify(assets) + `
 export default createWorker((path, method, headers, range) => {
   const entry = entryFor(path)
   const asset = entry && files[entry]

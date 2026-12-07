@@ -5,6 +5,7 @@ COPY public/ public/
 COPY server/ server/
 COPY drizzle/ drizzle/
 COPY scripts/dev.mjs scripts/dev.mjs
+COPY scripts/register-support.mjs scripts/register-support.mjs
 
 USER node
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATABASE_PATH=/data/rusal.sqlite

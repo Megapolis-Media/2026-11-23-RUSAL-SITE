@@ -33,6 +33,7 @@
         <button type="button" role="tab" id="music-tab" aria-controls="admin-music" aria-selected="false" tabindex="-1">Музыкальные заявки</button>
         <button type="button" role="tab" id="broadcast-tab" aria-controls="admin-broadcast" aria-selected="false" tabindex="-1">Эфир и радио</button>
         <button type="button" role="tab" id="greetings-tab" aria-controls="admin-greetings" aria-selected="false" tabindex="-1">Видеопоздравления</button>
+        <button type="button" role="tab" id="support-tab" aria-controls="admin-support" aria-selected="false" tabindex="-1">Техподдержка</button>
       </div>
       <section id="admin-chat" role="tabpanel" aria-labelledby="chat-tab">
         <section class="admin-card" id="chat-moderation" aria-labelledby="chat-moderation-title">
@@ -86,6 +87,14 @@
         </form>
       </section>
 
+      <section class="admin-card" id="admin-support" role="tabpanel" aria-labelledby="support-tab" hidden>
+        <div class="admin-heading"><h2>Заявки поддержки</h2><a class="button" id="admin-support-open" href="https://help.megapolis.media/websites/support" target="_blank" rel="noopener">Открыть поддержку</a></div>
+        <p class="admin-help">Здесь показаны обращения этого сайта. Ответы и статусы ведутся в центральной поддержке.</p>
+        <div class="admin-row"><label>Статус <select id="admin-support-filter"><option value="">Все статусы</option><option value="NEW">Новое</option><option value="IN_PROGRESS">В работе</option><option value="CLOSED">Закрыто</option></select></label><button class="text-button" id="admin-support-refresh" type="button">Обновить</button></div>
+        <p class="form-status" id="admin-support-status" role="status"></p>
+        <ul class="admin-messages" id="admin-support-tickets" aria-label="Обращения поддержки"></ul>
+        <p id="admin-support-empty" hidden>Обращений пока нет.</p><button class="text-button" id="admin-support-more" type="button" hidden>Показать ещё</button>
+      </section>
       <section class="admin-card" id="admin-greetings" role="tabpanel" aria-labelledby="greetings-tab" hidden>
         <h2>Видеопоздравления</h2>
         <form class="admin-form" id="greetings-form" method="post">
