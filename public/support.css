@@ -1,29 +1,5 @@
-.support-launcher { border: 1px solid currentColor; border-radius: 6px; padding: .6rem .9rem; min-height: 44px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.support-under-chat { margin-block-start: .8rem; color: #174e86; font-size: .85rem; }
+.support-launcher, .support-under-chat { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ecc689; border-radius: 8px; padding: .7rem 1rem; min-height: 44px; background: #842b31; color: #fffaf2; font: inherit; font-weight: 750; line-height: 1.4; text-align: center; text-decoration: none; box-shadow: 0 2px 6px #07101d26; cursor: pointer; }
+.support-launcher:hover, .support-under-chat:hover { background: #6d2026; border-color: #ffdfaa; }
+.support-launcher:focus-visible, .support-under-chat:focus-visible { outline: 3px solid #ecc689; outline-offset: 4px; }
+.support-under-chat { margin-block-start: .8rem; font-size: .85rem; }
 .footer-inner { flex-wrap: wrap; gap: 1rem; }
-.support-dialog { width: min(680px, calc(100% - 1rem)); max-height: calc(100dvh - 2rem); padding: 1.1rem; border: 1px solid #d5b87c; border-radius: 12px; color: var(--ink); background: var(--surface); }
-.support-dialog::backdrop { background: #07101dcc; }
-body:has(.support-dialog[open]) { overflow: hidden; }
-.support-heading, .support-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-.support-heading h2 { font-size: clamp(1.2rem, 3vw, 1.7rem); margin: 0; }
-.support-heading button { background: transparent; border: 0; color: inherit; min-width: 44px; min-height: 44px; font-size: 1.6rem; cursor: pointer; }
-.support-dialog form, .support-dialog label { display: grid; gap: .45rem; }
-.support-dialog form { margin-block-start: .8rem; gap: .9rem; }
-.support-dialog input, .support-dialog textarea { width: 100%; font-size: 1rem; background: #fff; }
-.support-dialog p { margin-block: .6rem; }
-.support-dialog .form-status:empty { display: none; }
-.support-tickets, .support-messages { padding: 0; margin: .8rem 0; list-style: none; display: grid; gap: .55rem; max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain; }
-.support-ticket { width: 100%; text-align: left; border: 1px solid var(--line); padding: .8rem; border-radius: 7px; color: inherit; background: #fff; cursor: pointer; }
-.support-ticket strong, .support-ticket span { display: block; overflow-wrap: anywhere; }
-.support-ticket span { margin-top: .3rem; font-size: .8rem; color: #536279; }
-.support-ticket:hover { border-color: #174e86; }
-.support-messages { min-height: 8rem; }
-.support-messages li { padding: .7rem; border: 1px solid var(--line); border-radius: 7px; background: #fff; overflow-wrap: anywhere; }
-.support-messages time { display: block; font-size: .75rem; color: #536279; }
-.support-messages p { white-space: pre-wrap; }
-.support-dialog small { color: #536279; }
-@media (max-width: 520px) {
-  .support-dialog { max-height: calc(100dvh - 1rem); padding: .8rem; }
-  .support-actions .button { width: 100%; }
-  .support-messages { max-height: 35dvh; }
-}

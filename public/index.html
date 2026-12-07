@@ -164,7 +164,7 @@
                     </div>
                   </dialog>
                 </form>
-                <button class="text-button support-under-chat" type="button" data-support-open aria-haspopup="dialog" aria-controls="support-dialog">Техническая поддержка</button>
+                <a class="text-button support-under-chat" href="https://help.megapolis.media/websites/" target="_blank" rel="noopener noreferrer" data-support-open aria-label="Техническая поддержка — откроется в новой вкладке">Техническая поддержка</a>
               </div>
             </div>
           </div>
@@ -177,40 +177,9 @@
     <div class="wrap footer-inner">
       <a class="footer-rusal brand--white" href="#top" aria-label="РУСАЛ, наверх"><img src="/assets/rusal.png" alt="РУСАЛ" width="461" height="212"></a>
       <img class="footer-megapolis" src="/assets/megapolis-media.svg" alt="Мегаполис Медиа" width="489" height="103">
-      <button class="support-launcher" type="button" data-support-open aria-haspopup="dialog" aria-controls="support-dialog">Техническая поддержка</button>
+      <a class="support-launcher" href="https://help.megapolis.media/websites/" target="_blank" rel="noopener noreferrer" data-support-open aria-label="Техническая поддержка — откроется в новой вкладке">Техническая поддержка</a>
     </div>
   </footer>
-  <dialog class="support-dialog" id="support-dialog" aria-labelledby="support-title">
-    <div class="support-heading"><h2 id="support-title">Техническая поддержка</h2><button id="support-close" type="button" aria-label="Закрыть поддержку">×</button></div>
-    <p class="form-status" id="support-status" role="status"></p>
-    <button class="text-button" id="support-retry" type="button" hidden>Повторить загрузку</button>
-    <form id="support-start" hidden>
-      <p>Укажите имя, чтобы обратиться в поддержку сайта. Ответ появится в этой переписке.</p>
-      <label>Ваше имя <input name="name" autocomplete="name" required maxlength="120"></label>
-      <button class="button" type="submit">Начать переписку</button>
-    </form>
-    <div id="support-home" hidden>
-      <div class="support-actions"><p>Ваши обращения · <span id="support-visitor"></span></p><button class="text-button" id="support-logout" type="button">Выйти</button></div>
-      <button class="button" id="support-new" type="button">Новое обращение</button>
-      <ul class="support-tickets" id="support-tickets" aria-label="Ваши обращения"></ul>
-      <p id="support-empty" hidden>Обращений пока нет.</p>
-      <button class="text-button" id="support-more" type="button" hidden>Показать ещё</button>
-    </div>
-    <form id="support-create" hidden>
-      <label>Тема <input id="support-subject" name="subject" required maxlength="160"></label>
-      <label>Что случилось? <textarea name="body" required maxlength="4000" rows="5"></textarea></label>
-      <label>Email для связи — необязательно <input name="contactEmail" type="email" autocomplete="email" maxlength="254"></label>
-      <small>Ответ поддержки появится на сайте в этом окне.</small>
-      <div class="support-actions"><button class="button" type="submit">Создать обращение</button><button class="text-button" id="support-cancel-create" type="button">К списку обращений</button></div>
-    </form>
-    <div id="support-thread" hidden>
-      <button class="text-button" id="support-back" type="button">← Все обращения</button>
-      <h3 id="support-ticket-title"></h3><p id="support-ticket-state"></p>
-      <ul class="support-messages" id="support-messages" role="log" aria-label="Переписка с поддержкой" aria-live="polite"></ul>
-      <p id="support-closed" hidden>Обращение закрыто. При необходимости создайте новое.</p>
-      <form id="support-message-form"><label>Сообщение <textarea name="body" required maxlength="4000" rows="3"></textarea></label><button class="button" type="submit">Отправить</button></form>
-    </div>
-  </dialog>
   <dialog class="scene-dialog scene-dialog--postcard" id="scene-postcard" aria-labelledby="announce-title">
     <form method="dialog"><button type="submit" class="close" aria-label="Закрыть открытку" autofocus>×</button></form>
     <div class="paper-frame" aria-hidden="true">

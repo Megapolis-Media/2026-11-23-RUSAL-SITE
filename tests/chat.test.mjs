@@ -114,3 +114,39 @@ test('admin session, chat settings and moderation work without the policy editor
   assert.equal((await request('/api/admin/chat/' + id, { method: 'PATCH', headers, body: new URLSearchParams({ visibility: 'active' }) })).status, 200)
   assert.equal((await (await request('/api/chat')).json()).messages.length, 1)
 })
+
+test('administrator can hide both support links persistently and restore them without touching chat', async t => {
+  const { database, request } = await fixture(t)
+  assert.equal((await (await request('/api/config')).json()).supportEnabled, true)
+  const login = await request('/api/admin/login', { method: 'POST', headers: { Authorization: 'Bearer test-admin-password' } })
+  const { token } = await login.json()
+  const headers = { Authorization: 'Bearer ' + token }
+  for (const enabled of [false, true]) {
+    const saved = await request('/api/admin/support-settings', { method: 'POST', headers, body: new URLSearchParams({ enabled: String(enabled) }) })
+    assert.equal(saved.status, 200)
+    assert.equal(database.prepare("SELECT value FROM settings WHERE name = 'support'").get().value, enabled ? 'open' : 'closed')
+    const state = await (await request('/api/admin/state', { headers })).json()
+    assert.equal(state.supportEnabled, enabled)
+    const publicConfig = await (await request('/api/config')).json()
+    assert.equal(publicConfig.supportEnabled, enabled)
+    assert.equal(publicConfig.chatOpen, true)
+    for (const path of ['/', '/index.html']) {
+      const html = await (await request(path)).text()
+      const links = html.match(/<a\b[^>]*\bdata-support-open\b[^>]*>/g)
+      assert.equal(links.length, 2)
+      for (const link of links) assert.equal(/\bhidden\b/.test(link), !enabled)
+    }
+  }
+})
+
+test('support visibility rejects unauthorized, cross-site and malformed changes', async t => {
+  const { request } = await fixture(t)
+  const send = (headers, enabled) => request('/api/admin/support-settings', { method: 'POST', headers, body: new URLSearchParams({ enabled }) })
+  assert.equal((await send({}, 'false')).status, 401)
+  const login = await request('/api/admin/login', { method: 'POST', headers: { Authorization: 'Bearer test-admin-password' } })
+  const { token } = await login.json()
+  const headers = { Authorization: 'Bearer ' + token }
+  assert.equal((await send({ ...headers, Origin: 'https://other.example' }, 'false')).status, 403)
+  assert.equal((await send(headers, 'maybe')).status, 400)
+  assert.equal((await (await request('/api/config')).json()).supportEnabled, true)
+})

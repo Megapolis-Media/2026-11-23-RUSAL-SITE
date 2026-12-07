@@ -1,0 +1,89 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createWorker } from '../server/worker.mjs'
+import { supportPortalUrl, supportLink } from '../public/support-location.js'
+import { initSupport, setSupportEnabled } from '../public/support.js'
+import { createAdminSupport } from '../public/admin-support.js'
+
+test('support always opens the permanent platform and sends only the current hostname', () => {
+  assert.equal(supportPortalUrl, 'https://help.megapolis.media/websites/')
+  for (const [source, domain] of [
+    ['https://radio.company.local:8443/chat?private=value#secret', 'radio.company.local'],
+    ['http://10.20.30.40:3000/', '10.20.30.40'],
+    ['http://radio/', 'radio'],
+    ['http://localhost:3000/', 'localhost'],
+    ['https://user:password@example.org/path', 'example.org'],
+  ]) {
+    const link = new URL(supportLink(source))
+    assert.equal(link.origin, 'https://help.megapolis.media')
+    assert.equal(link.pathname, '/websites/')
+    assert.deepEqual([...link.searchParams], [['domain', domain]])
+    assert.equal(link.hash, '')
+    assert.equal(link.username, '')
+    assert.equal(link.password, '')
+  }
+  for (const source of ['', 'not a URL', 'file:///private/file', 'javascript:alert(1)']) assert.equal(supportLink(source), supportPortalUrl)
+})
+
+test('both links have a safe public fallback without JavaScript', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8')
+  const links = html.match(/<a\b[^>]*\bdata-support-open\b[^>]*>/g)
+  assert.equal(links.length, 2)
+  for (const link of links) {
+    assert.ok(link.includes(`href="${supportPortalUrl}"`))
+    assert.ok(link.includes('target="_blank"'))
+    assert.ok(link.includes('rel="noopener noreferrer"'))
+  }
+  assert.equal(html.includes('id="support-dialog"'), false)
+})
+
+test('source copies configure links without a local support API or key and can hide both buttons', () => {
+  const oldWindow = globalThis.window, oldDocument = globalThis.document
+  const links = [{ hidden: false }, { hidden: false }]
+  try {
+    globalThis.window = { location: { href: 'http://10.20.30.40:3000/internal?private=1' } }
+    globalThis.document = { querySelectorAll: () => links }
+    initSupport()
+    for (const link of links) {
+      assert.equal(link.href, supportPortalUrl + '?domain=10.20.30.40')
+      assert.equal(link.target, '_blank')
+      assert.equal(link.rel, 'noopener noreferrer')
+    }
+    setSupportEnabled(false)
+    assert.ok(links.every(link => link.hidden))
+    setSupportEnabled(true)
+    assert.ok(links.every(link => !link.hidden))
+  } finally { globalThis.window = oldWindow; globalThis.document = oldDocument }
+})
+
+test('old support URLs redirect to the permanent platform without leaking paths or arbitrary query strings', async () => {
+  const worker = createWorker(() => { throw Error('A local portal must not be served') })
+  for (const path of ['/support', '/support/', '/support.html']) {
+    for (const origin of ['http://10.20.30.40', 'https://radio.company.local', 'https://example.org']) {
+      const response = await worker.fetch(new Request(origin + path + '?next=https://evil.example&name=Private'), {})
+      assert.equal(response.status, 302)
+      assert.equal(response.headers.get('Location'), supportLink(origin))
+      assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer')
+      assert.equal(response.headers.get('Set-Cookie'), null)
+    }
+  }
+})
+
+test('administration links to the central panel instead of polling an unconfigured bridge', async () => {
+  const oldDocument = globalThis.document
+  const elements = new Map()
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { hidden: false, textContent: '', closest: () => element('controls'), replaceChildren() {} })
+    return elements.get(id)
+  }
+  try {
+    globalThis.document = { getElementById: element }
+    const admin = createAdminSupport(() => { throw Error('Must not call internal support API') })
+    await admin.activate()
+    assert.equal(element('controls').hidden, true)
+    assert.match(element('admin-support-status').textContent, /центральную поддержку/)
+    admin.reset()
+    assert.equal(element('admin-support-status').textContent, '')
+  } finally { globalThis.document = oldDocument }
+})

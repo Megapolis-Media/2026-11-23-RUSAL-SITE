@@ -14,7 +14,7 @@ async function assetsFrom(dir, prefix = '') {
 const assets = await assetsFrom('public')
 for (const asset of [
   '/admin.html', '/admin.js', '/admin.css',
-  '/support.js', '/support.css',
+  '/support.js', '/support.css', '/support-location.js',
   '/admin-support.js',
   '/index.html', '/app.js', '/chat-history.js', '/carriage-motion.js', '/carriage-motion.css',
   '/railway-preview.js', '/railway-preview.css', '/railway-model.js', '/snow.js',
@@ -32,11 +32,13 @@ for (const asset of [
 }
 const worker = (await readFile('server/worker.mjs', 'utf8'))
   .replace("import { createSupportBridge } from './support.mjs'", '')
+  .replace("import { supportLink } from '../public/support-location.js'", '')
   .replace('export function', 'function')
 const support = (await readFile('server/support.mjs', 'utf8')).replace('export function', 'function')
 const helpers = (await readFile('server/assets.mjs', 'utf8')).replaceAll('export function', 'function')
+const supportLocation = (await readFile('public/support-location.js', 'utf8')).replaceAll('export const', 'const').replaceAll('export function', 'function')
 await mkdir('dist/server', { recursive: true })
-await writeFile('dist/server/index.js', support + '\n' + worker + '\n' + helpers + '\nconst files = ' + JSON.stringify(assets) + `
+await writeFile('dist/server/index.js', supportLocation + '\n' + support + '\n' + worker + '\n' + helpers + '\nconst files = ' + JSON.stringify(assets) + `
 export default createWorker((path, method, headers, range) => {
   const entry = entryFor(path)
   const asset = entry && files[entry]

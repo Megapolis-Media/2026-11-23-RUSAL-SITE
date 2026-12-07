@@ -1,4 +1,5 @@
 import { createSupportBridge } from './support.mjs'
+import { supportLink } from '../public/support-location.js'
 
 const LIVE = Date.parse('2026-12-23T08:00:00+03:00')
 const REPLAY = Date.parse('2026-12-23T12:00:00+03:00')
@@ -61,7 +62,7 @@ function facecastLink(value) {
 
 async function config(env, now = Date.now()) {
   const saved = env.DB ? Object.fromEntries((await rows(env.DB,
-    "SELECT name, value FROM settings WHERE name IN ('chat', 'broadcast_links', 'greetings_links')"
+    "SELECT name, value FROM settings WHERE name IN ('chat', 'broadcast_links', 'greetings_links', 'support')"
   )).map(row => [row.name, row.value])) : {}
   const broadcast = JSON.parse(saved.broadcast_links || '{}')
   const greetings = JSON.parse(saved.greetings_links || '{}')
@@ -81,7 +82,7 @@ async function config(env, now = Date.now()) {
   const maxOpen = Boolean(maxUrl && phase !== 'replay' && now < MAX_END)
   return {
     phase, maxOpen, maxUrl,
-    chatOpen, musicOpen, chatReady, chatEnabled,
+    chatOpen, musicOpen, chatReady, chatEnabled, supportEnabled: saved.support !== 'closed',
     radioUrl: broadcast.radioEnabled === false ? '' : broadcast.radioUrl || defaultSources.radioUrl,
     videoUrl: videoUrl || defaultSources.facecastUrl,
     adminSettings: {
@@ -340,7 +341,7 @@ async function admin(request, env, url, supportBridge) {
     const before = Number.isSafeInteger(cursor) && cursor > 0 ? cursor : Number.MAX_SAFE_INTEGER
     const messages = await chatPage(env, before, PAGE_SIZE, url.searchParams.get('hidden') === 'yes')
     return json({
-      chatOpen: state.chatOpen, chatReady: state.chatReady, chatEnabled: state.chatEnabled,
+      chatOpen: state.chatOpen, chatReady: state.chatReady, chatEnabled: state.chatEnabled, supportEnabled: state.supportEnabled,
       ...state.adminSettings, messages: messages.slice(0, PAGE_SIZE),
       next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null,
     })
@@ -358,6 +359,13 @@ async function admin(request, env, url, supportBridge) {
   }
   if (request.method === 'POST' && pathname === '/api/admin/broadcast') return await saveBroadcast(request, env)
   if (request.method === 'POST' && pathname === '/api/admin/greetings') return await saveGreetings(request, env)
+  if (request.method === 'POST' && pathname === '/api/admin/support-settings') {
+    const data = await formData(request, 1024)
+    const enabled = data?.get('enabled')
+    if (!['true', 'false'].includes(enabled)) return fail(400, 'Выберите, показывать ли кнопку техподдержки.')
+    await change(env.DB, upsert, 'support', enabled === 'true' ? 'open' : 'closed')
+    return json({ ok: true })
+  }
   if (request.method === 'POST' && pathname === '/api/admin/chat-settings') {
     const data = await formData(request, 8192)
     const chat = data?.get('chat')
@@ -418,9 +426,18 @@ export function createWorker(assetResponse, supportBridge = createSupportBridge(
         if (path.startsWith('/support-api/')) return await supportBridge.handle(request, env)
         if (!path.startsWith('/api/')) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Метод не поддерживается.')
+          const portal = ['/support', '/support/', '/support.html'].includes(path)
+          if (portal) {
+            return new Response(null, { status: 302, headers: { Location: supportLink(url.origin), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
+          }
           const policy = ['/admin', '/admin/', '/admin.html'].includes(path) ? csp.replace("img-src 'self'", "img-src 'self' blob:") : csp
-          return await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy }, request.headers.get('Range'))
-            || fail(404, 'Страница не найдена.')
+          const asset = await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy }, request.headers.get('Range'))
+          if (!asset) return fail(404, 'Страница не найдена.')
+          if (request.method === 'GET' && ['/', '/index.html'].includes(path) && !(await config(env)).supportEnabled) {
+            // Apply the stored setting before paint, including when JavaScript is unavailable.
+            return new Response((await asset.text()).replaceAll('data-support-open', 'data-support-open hidden'), { status: asset.status, headers: asset.headers })
+          }
+          return asset
         }
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           const origin = request.headers.get('Origin')
