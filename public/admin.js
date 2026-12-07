@@ -5,8 +5,6 @@ const chatFilter = get('chat-filter')
 const messages = get('admin-messages')
 const broadcast = get('broadcast-form')
 const greetings = get('greetings-form')
-const policyForm = get('admin-policy-form')
-const policyRetry = get('retry-policy')
 const musicRows = get('admin-music-rows')
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
@@ -17,8 +15,6 @@ let session
 let chatCursor = null
 let chatRequest = 0
 let musicCursor = null
-let policyVersion = null
-let policyLoading = false
 
 function status(message, error = false) {
   const output = get('admin-status')
@@ -206,39 +202,6 @@ async function loadMusic(older = false) {
   })
 }
 
-function policyStatus(message, error = false) {
-  const output = get('admin-policy-status')
-  output.textContent = message
-  output.dataset.error = String(error)
-}
-
-function renderPolicy(data) {
-  policyVersion = data.version
-  policyForm.elements.policyText.value = data.policyText
-  get('chat-config-note').hidden = data.chatReady
-}
-
-async function loadPolicy() {
-  if (policyVersion !== null || policyLoading) return
-  const active = session
-  policyLoading = true
-  policyRetry.hidden = true
-  policyStatus('Загружаем текст…')
-  try {
-    const data = await (await adminApi('chat-consent')).json()
-    if (active.signal.aborted) return
-    renderPolicy(data)
-    policyForm.hidden = false
-    policyStatus('')
-  } catch (error) {
-    if (active.signal.aborted) return
-    policyStatus(error.message, true)
-    policyRetry.hidden = false
-  } finally {
-    if (!active.signal.aborted) policyLoading = false
-  }
-}
-
 function loadForms(state) {
   chatSettings.elements.chat.value = state.chatEnabled ? 'open' : 'closed'
   broadcast.elements.radioEnabled.checked = state.broadcast.radioEnabled
@@ -253,11 +216,6 @@ const resetTabs = setupTabs('admin-tabs', tab => {
   status('')
   if (tab.id === 'music-tab') loadMusic()
 })
-const resetChatTabs = setupTabs('chat-tabs', tab => {
-  status('')
-  if (tab.id === 'policy-tab') loadPolicy()
-})
-
 login.addEventListener('submit', event => {
   event.preventDefault()
   withButton(login.querySelector('[type=submit]'), async () => {
@@ -288,15 +246,7 @@ function clearAdmin() {
   chatRequest += 1
   chatCursor = null
   musicCursor = null
-  policyVersion = null
-  policyLoading = false
-  policyForm.reset()
-  policyForm.elements.policyText.readOnly = false
-  policyForm.hidden = true
-  policyRetry.hidden = true
-  policyStatus('')
   resetTabs()
-  resetChatTabs()
   chatFilter.value = 'active'
   for (const form of [chatSettings, broadcast, greetings]) form.reset()
   clearMessages()
@@ -333,28 +283,6 @@ function bindSettings(form, path, afterSave) {
 bindSettings(chatSettings, 'chat-settings', loadChat)
 bindSettings(broadcast, 'broadcast')
 bindSettings(greetings, 'greetings')
-policyRetry.addEventListener('click', loadPolicy)
-policyForm.addEventListener('submit', event => {
-  event.preventDefault()
-  const active = session
-  const control = policyForm.querySelector('[type=submit]')
-  withButton(control, async () => {
-    const body = new FormData(policyForm)
-    body.set('version', policyVersion)
-    policyForm.elements.policyText.readOnly = true
-    policyStatus('Сохраняем…')
-    try {
-      const data = await (await adminApi('chat-consent', { method: 'POST', body })).json()
-      if (active.signal.aborted) return
-      renderPolicy(data)
-      policyStatus('Политика опубликована.')
-    } catch (error) {
-      if (!active.signal.aborted) policyStatus(error.message, true)
-    } finally {
-      if (!active.signal.aborted) policyForm.elements.policyText.readOnly = false
-    }
-  })
-})
 chatFilter.addEventListener('change', () => {
   clearMessages()
   get('empty-admin').hidden = true

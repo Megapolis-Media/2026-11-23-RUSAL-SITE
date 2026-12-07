@@ -35,12 +35,8 @@
         <button type="button" role="tab" id="greetings-tab" aria-controls="admin-greetings" aria-selected="false" tabindex="-1">Видеопоздравления</button>
       </div>
       <section id="admin-chat" role="tabpanel" aria-labelledby="chat-tab">
-        <div class="admin-tabs admin-subtabs" role="tablist" id="chat-tabs" aria-label="Настройки чата">
-          <button type="button" role="tab" id="messages-tab" aria-controls="chat-moderation" aria-selected="true">Модерация</button>
-          <button type="button" role="tab" id="policy-tab" aria-controls="chat-policy-panel" aria-selected="false" tabindex="-1">Персональные данные</button>
-        </div>
-        <section class="admin-card" id="chat-moderation" role="tabpanel" aria-labelledby="messages-tab">
-          <h2>Сообщения чата</h2>
+        <section class="admin-card" id="chat-moderation" aria-labelledby="chat-moderation-title">
+          <h2 id="chat-moderation-title">Сообщения чата</h2>
           <form id="admin-chat-settings" class="admin-row" method="post">
             <label>Отправка в чат
               <select name="chat">
@@ -50,7 +46,7 @@
             </label>
             <button type="submit" class="button">Сохранить</button>
           </form>
-          <p id="chat-config-note" class="admin-help" hidden>Чтобы открыть чат, опубликуйте политику в разделе «Персональные данные». Отправка также должна быть разрешена на сервере.</p>
+          <p id="chat-config-note" class="admin-help" hidden>Отправка сообщений отключена в настройках сервера.</p>
           <div class="admin-row admin-list-controls">
             <label>Показать
               <select id="chat-filter">
@@ -63,17 +59,6 @@
           <ul id="admin-messages" class="admin-messages" aria-label="Сообщения"></ul>
           <p id="empty-admin" class="admin-help" hidden>Сообщений пока нет.</p>
           <button id="admin-older" class="text-button" type="button" hidden>Загрузить ещё</button>
-        </section>
-        <section class="admin-card" id="chat-policy-panel" role="tabpanel" aria-labelledby="policy-tab" hidden>
-          <h2>Политика обработки персональных данных</h2>
-          <p class="admin-help">Текст публикуется на странице, на которую ведёт ссылка рядом с галочкой в чате.</p>
-          <p class="form-status" id="admin-policy-status" role="status"></p>
-          <button type="button" class="text-button" id="retry-policy" hidden>Повторить загрузку</button>
-          <form class="admin-form" id="admin-policy-form" method="post" hidden>
-            <label for="edit-policy-text">Полный текст политики</label>
-            <textarea id="edit-policy-text" name="policyText" rows="12" maxlength="60000" required></textarea>
-            <button class="button" type="submit">Сохранить и опубликовать</button>
-          </form>
         </section>
       </section>
 

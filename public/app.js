@@ -301,10 +301,6 @@ function updateGreetings(data) {
 
 function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
-  if (current.consentVersion && current.consentVersion !== data.consentVersion && chatForm.elements.consent.checked) {
-    chatForm.elements.consent.checked = false
-    if (chatDialog.open) showStatus('chat-dialog-status', 'Политика обновилась. Проверьте её и подтвердите согласие ещё раз.')
-  }
   current = data
   updateGreetings(data)
   watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть видео' : 'Смотреть эфир'
@@ -542,7 +538,6 @@ handleForm(chatForm, 'chat', 'chatOpen', 'chat-status', (form, id) => {
   data.set('first', first)
   data.set('last', last)
   data.set('company', company)
-  data.set('consentVersion', current.consentVersion)
   const photo = data.get('photo')
   if (!photo.size) data.delete('photo')
   else {

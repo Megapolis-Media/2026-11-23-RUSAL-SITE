@@ -38,9 +38,6 @@
 }
 .admin-tabs button[aria-selected="true"] { border-color: var(--red); color: var(--red-dark); }
 .admin-tabs button:hover { background: var(--surface); }
-.admin-subtabs { margin-top: .5rem; border: 0; }
-.admin-subtabs button { border: 1px solid var(--line); border-radius: 6px; }
-.admin-subtabs button[aria-selected="true"] { background: var(--surface); }
 .admin-card {
   display: grid;
   gap: .9rem;
