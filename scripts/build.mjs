@@ -16,7 +16,7 @@ for (const asset of [
   '/admin.html', '/admin.js', '/admin.css',
   '/support.js', '/support.css', '/support-location.js',
   '/admin-support.js',
-  '/index.html', '/app.js', '/chat-history.js', '/carriage-motion.js', '/carriage-motion.css',
+  '/index.html', '/app.js', '/hero-intro.js', '/chat-history.js', '/carriage-motion.js', '/carriage-motion.css',
   '/railway-preview.js', '/railway-preview.css', '/railway-model.js', '/snow.js',
   '/assets/express-carriage.webp', '/assets/new-year-express.mp4', '/assets/new-year-express-start.jpg',
   '/assets/new-year-express-still.jpg', '/assets/facecast-poster.jpg', '/assets/train.webp',

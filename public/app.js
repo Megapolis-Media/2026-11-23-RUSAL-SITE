@@ -2,6 +2,7 @@ import { ChatHistory } from './chat-history.js'
 import { predictions } from './predictions.js'
 import { initCarriageMotion } from './carriage-motion.js'
 import { initSupport, setSupportEnabled } from './support.js'
+import { initHeroIntro } from './hero-intro.js'
 
 const get = id => document.getElementById(id)
 const broadcastControls = document.querySelector('.broadcast-controls')
@@ -35,6 +36,7 @@ let radioTimer
 let videoTimer
 let loadedVideo = ''
 let introFinished = false
+let heroIntro
 const chatScroll = get('chat-scroll')
 const chatLatest = get('chat-latest')
 const chatHistory = new ChatHistory(before => {
@@ -156,37 +158,17 @@ for (const name of ['error', 'ended']) {
 }
 
 function initHeroMotion() {
-  const motion = heroMotion
-  const still = get('hero-still')
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-  let autoAttempted = false
-  motion.muted = true
-  motion.playsInline = true
-
-  const skipIntro = () => {
-    if (introFinished) return
-    motion.pause()
-    still.setAttribute('data-visible', '')
-    finishIntro()
-  }
-  motion.addEventListener('ended', finishIntro)
-  motion.addEventListener('error', skipIntro)
-  reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) skipIntro()
+  heroIntro = initHeroIntro({
+    motion: heroMotion,
+    still: get('hero-still'),
+    playButton: get('hero-playback'),
+    scenery,
+    onFinish: finishIntro,
   })
-  new IntersectionObserver(([entry]) => {
-    if (introFinished) return
-    if (entry.boundingClientRect.bottom <= 0 || reducedMotion.matches) {
-      skipIntro()
-    } else if (entry.isIntersecting && !autoAttempted) {
-      autoAttempted = true
-      motion.play().catch(skipIntro)
-    }
-  }).observe(scenery)
-  if (motion.error) skipIntro()
 }
 
 function finishIntro() {
+  heroIntro?.stop()
   introFinished = true
   updateVideo()
 }
@@ -290,12 +272,10 @@ chatDialogClose.addEventListener('click', () => chatDialog.close())
 
 function updateGreetings(data) {
   const maxUrl = data.maxUrl ?? maxLink
-  for (const link of [maxContact, maxSend]) {
-    if (maxUrl) link.href = maxUrl
-    else link.removeAttribute('href')
-  }
+  maxContact.href = maxUrl || 'tel:+79099793070'
+  if (maxUrl) maxSend.href = maxUrl
+  else maxSend.removeAttribute('href')
   const accepting = Boolean(data.maxOpen && maxUrl)
-  maxContact.hidden = !maxUrl
   maxSend.hidden = !accepting
   get('max-closed').hidden = accepting
 }
