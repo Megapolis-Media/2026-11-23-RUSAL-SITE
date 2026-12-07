@@ -1,5 +1,5 @@
 const extension = /\.(html|css|js|webp|jpg|png|svg|woff2|mp4)$/
-const allowed = /^\/(?:(?:index|admin|support)\.html|[\w-]+\.(?:css|js)|assets\/[\w-]+\.(?:webp|jpg|png|svg|woff2|mp4))$/
+const allowed = /^\/(?:(?:index|admin)\.html|[\w-]+\.(?:css|js)|assets\/[\w-]+\.(?:webp|jpg|png|svg|woff2|mp4))$/
 const types = {
   html: 'text/html; charset=utf-8',
   css: 'text/css; charset=utf-8',
@@ -34,7 +34,6 @@ export function videoAssetResponse(bytes, method, headers, range) {
 export function entryFor(path) {
   if (path === '/') return '/index.html'
   if (path === '/admin' || path === '/admin/') return '/admin.html'
-  if (path === '/support' || path === '/support/') return '/support.html'
   return allowed.test(path) ? path : null
 }
 export function assetHeaders(entry, headers) {

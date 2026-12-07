@@ -1,5 +1,5 @@
 import { createSupportBridge } from './support.mjs'
-import { isSupportHost, supportPortalUrl } from '../public/support-location.js'
+import { supportLink } from '../public/support-location.js'
 
 const LIVE = Date.parse('2026-12-23T08:00:00+03:00')
 const REPLAY = Date.parse('2026-12-23T12:00:00+03:00')
@@ -427,12 +427,11 @@ export function createWorker(assetResponse, supportBridge = createSupportBridge(
         if (!path.startsWith('/api/')) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Метод не поддерживается.')
           const portal = ['/support', '/support/', '/support.html'].includes(path)
-          if (portal && !isSupportHost(url.origin) && env.RUSAL_SUPPORT_LOCAL_TEST !== '1') {
-            return new Response(null, { status: 302, headers: { Location: supportPortalUrl, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
+          if (portal) {
+            return new Response(null, { status: 302, headers: { Location: supportLink(url.origin), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
           }
           const policy = ['/admin', '/admin/', '/admin.html'].includes(path) ? csp.replace("img-src 'self'", "img-src 'self' blob:") : csp
-          const asset = await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy + (portal ? "; frame-ancestors 'none'" : ''),
-            ...(portal ? { 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' } : {}) }, request.headers.get('Range'))
+          const asset = await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy }, request.headers.get('Range'))
           if (!asset) return fail(404, 'Страница не найдена.')
           if (request.method === 'GET' && ['/', '/index.html'].includes(path) && !(await config(env)).supportEnabled) {
             // Apply the stored setting before paint, including when JavaScript is unavailable.
