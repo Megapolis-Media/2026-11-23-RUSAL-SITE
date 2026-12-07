@@ -11,7 +11,7 @@ const databasePath = process.env.DATABASE_PATH || '.data/local.sqlite'
 mkdirSync(dirname(databasePath), { recursive: true })
 const database = new DatabaseSync(databasePath)
 const publicOrigin = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN).origin : null
-for (const migration of ['0000_initial', '0001_chat_moderation', '0002_admin_sessions']) {
+for (const migration of ['0000_initial', '0001_chat_moderation', '0002_admin_sessions', '0003_support_bridge']) {
   database.exec(readFileSync(new URL('../drizzle/' + migration + '.sql', import.meta.url), 'utf8'))
 }
 if (!database.prepare("PRAGMA table_info(music)").all().some(column => column.name === 'visitor')) {

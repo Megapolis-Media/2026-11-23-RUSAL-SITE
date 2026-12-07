@@ -1,3 +1,5 @@
+import { createSupportBridge } from './support.mjs'
+
 const LIVE = Date.parse('2026-12-23T08:00:00+03:00')
 const REPLAY = Date.parse('2026-12-23T12:00:00+03:00')
 const MAX_END = Date.parse('2026-12-19T00:00:00+03:00')
@@ -319,7 +321,7 @@ async function saveGreetings(request, env) {
   return json({ ok: true })
 }
 
-async function admin(request, env, url) {
+async function admin(request, env, url, supportBridge) {
   const { pathname } = url
   if (pathname === '/api/admin/login' && request.method === 'POST') return await adminLogin(request, env)
   const token = bearerToken(request)
@@ -343,6 +345,7 @@ async function admin(request, env, url) {
       next: messages.length > PAGE_SIZE ? messages[PAGE_SIZE - 1].seq : null,
     })
   }
+  if (request.method === 'GET' && pathname === '/api/admin/support/central') return await supportBridge.inbox(request, env)
   if (request.method === 'GET' && pathname === '/api/admin/music') {
     const before = Number(url.searchParams.get('before'))
     const beforeId = url.searchParams.get('beforeId')
@@ -405,12 +408,14 @@ async function admin(request, env, url) {
   return fail(404, 'Страница не найдена.')
 }
 
-export function createWorker(assetResponse) {
+export function createWorker(assetResponse, supportBridge = createSupportBridge()) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url)
       const path = url.pathname
       try {
+        if (path === '/.well-known/support-bridge.json' && request.method === 'GET') return await supportBridge.proof(request, env)
+        if (path.startsWith('/support-api/')) return await supportBridge.handle(request, env)
         if (!path.startsWith('/api/')) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Метод не поддерживается.')
           const policy = ['/admin', '/admin/', '/admin.html'].includes(path) ? csp.replace("img-src 'self'", "img-src 'self' blob:") : csp
@@ -433,7 +438,7 @@ export function createWorker(assetResponse) {
           return response
         }
         if (!env.DB) return fail(503, 'Хранилище временно недоступно.')
-        if (path.startsWith('/api/admin/')) return await admin(request, env, url)
+        if (path.startsWith('/api/admin/')) return await admin(request, env, url, supportBridge)
         if (path === '/api/music' && request.method === 'POST') return await submitMusic(request, env, Date.now())
         if (path === '/api/chat' && request.method === 'POST') return await submitChat(request, env, Date.now())
         if (path === '/api/chat' && request.method === 'GET') return await listChat(env, url)
