@@ -1,8 +1,20 @@
+import { isSupportHost } from './support-location.js'
+
 export function createAdminSupport(adminApi) {
   const get = id => document.getElementById(id)
   const panel = get('admin-support')
   const list = get('admin-support-tickets')
   const filter = get('admin-support-filter')
+  if (!isSupportHost(window.location.origin)) {
+    filter.closest('.admin-row').hidden = true
+    get('admin-support-more').hidden = true
+    get('admin-support-empty').hidden = true
+    const explain = () => {
+      list.replaceChildren()
+      get('admin-support-status').textContent = 'Обращения этого проекта хранятся в центральной поддержке Megapolis Media. Для просмотра и ответов откройте панель поддержки и войдите под учётной записью сотрудника.'
+    }
+    return { activate: explain, reset: () => { list.replaceChildren(); get('admin-support-status').textContent = '' } }
+  }
   const labels = { NEW: 'Новое', IN_PROGRESS: 'В работе', CLOSED: 'Закрыто' }
   const dates = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short' })
   let timer, before = null, version = 0, pending = false

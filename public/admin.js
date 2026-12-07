@@ -4,6 +4,7 @@ const get = id => document.getElementById(id)
 const centralSupport = createAdminSupport(adminApi)
 const login = get('admin-login')
 const chatSettings = get('admin-chat-settings')
+const supportSettings = get('support-settings-form')
 const chatFilter = get('chat-filter')
 const messages = get('admin-messages')
 const broadcast = get('broadcast-form')
@@ -207,6 +208,7 @@ async function loadMusic(older = false) {
 
 function loadForms(state) {
   chatSettings.elements.chat.value = state.chatEnabled ? 'open' : 'closed'
+  supportSettings.elements.enabled.checked = state.supportEnabled
   broadcast.elements.radioEnabled.checked = state.broadcast.radioEnabled
   for (const name of ['facecastUrl', 'radioUrl']) {
     broadcast.elements[name].value = state.broadcast[name]
@@ -253,7 +255,7 @@ function clearAdmin() {
   centralSupport.reset()
   resetTabs()
   chatFilter.value = 'active'
-  for (const form of [chatSettings, broadcast, greetings]) form.reset()
+  for (const form of [chatSettings, supportSettings, broadcast, greetings]) form.reset()
   clearMessages()
   musicRows.replaceChildren()
   get('admin-content').hidden = true
@@ -273,11 +275,11 @@ get('admin-exit').addEventListener('click', event => {
   })
 })
 
-function bindSettings(form, path, afterSave) {
+function bindSettings(form, path, afterSave, serialize = form => new URLSearchParams(new FormData(form))) {
   form.addEventListener('submit', event => {
     event.preventDefault()
     withButton(form.querySelector('[type=submit]'), async () => {
-      const body = new URLSearchParams(new FormData(form))
+      const body = serialize(form)
       await adminApi(path, { method: 'POST', body })
       await afterSave?.()
       status('Настройки сохранены.')
@@ -286,6 +288,7 @@ function bindSettings(form, path, afterSave) {
 }
 
 bindSettings(chatSettings, 'chat-settings', loadChat)
+bindSettings(supportSettings, 'support-settings', null, form => new URLSearchParams({ enabled: String(form.elements.enabled.checked) }))
 bindSettings(broadcast, 'broadcast')
 bindSettings(greetings, 'greetings')
 chatFilter.addEventListener('change', () => {

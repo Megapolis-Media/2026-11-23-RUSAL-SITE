@@ -1,5 +1,7 @@
-.support-launcher { border: 1px solid currentColor; border-radius: 6px; padding: .6rem .9rem; min-height: 44px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.support-under-chat { margin-block-start: .8rem; color: #174e86; font-size: .85rem; }
+.support-launcher, .support-under-chat { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ecc689; border-radius: 8px; padding: .7rem 1rem; min-height: 44px; background: #842b31; color: #fffaf2; font: inherit; font-weight: 750; line-height: 1.4; text-align: center; text-decoration: none; box-shadow: 0 2px 6px #07101d26; cursor: pointer; }
+.support-launcher:hover, .support-under-chat:hover { background: #6d2026; border-color: #ffdfaa; }
+.support-launcher:focus-visible, .support-under-chat:focus-visible { outline: 3px solid #ecc689; outline-offset: 4px; }
+.support-under-chat { margin-block-start: .8rem; font-size: .85rem; }
 .footer-inner { flex-wrap: wrap; gap: 1rem; }
 .support-dialog { width: min(680px, calc(100% - 1rem)); max-height: calc(100dvh - 2rem); padding: 1.1rem; border: 1px solid #d5b87c; border-radius: 12px; color: var(--ink); background: var(--surface); }
 .support-dialog::backdrop { background: #07101dcc; }
@@ -22,6 +24,11 @@ body:has(.support-dialog[open]) { overflow: hidden; }
 .support-messages time { display: block; font-size: .75rem; color: #536279; }
 .support-messages p { white-space: pre-wrap; }
 .support-dialog small { color: #536279; }
+.support-portal { min-height: 100dvh; padding: clamp(.75rem, 3vw, 2rem); background: #e9e1d3; }
+.support-portal:has(.support-dialog[open]) { overflow: auto; }
+.support-portal-header { width: min(680px, 100%); margin: 0 auto 1rem; }
+.support-portal-header p { margin: 0; color: #536279; }
+.support-portal .support-dialog[open] { position: static; width: min(680px, 100%); max-height: none; margin: 0 auto; }
 @media (max-width: 520px) {
   .support-dialog { max-height: calc(100dvh - 1rem); padding: .8rem; }
   .support-actions .button { width: 100%; }

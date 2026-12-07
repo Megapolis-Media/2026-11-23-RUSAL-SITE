@@ -1,4 +1,16 @@
-export function initSupport() {
+import { isSupportHost } from './support-location.js'
+
+export function setSupportEnabled(enabled) {
+  for (const link of document.querySelectorAll('[data-support-open]')) link.hidden = !enabled
+  if (!enabled) {
+    const dialog = document.getElementById('support-dialog')
+    if (dialog?.open) dialog.close()
+  }
+}
+
+export function initSupport({ standalone = false } = {}) {
+  // Copies of the site use ordinary links to the hosted portal, without API calls.
+  if (!standalone && !isSupportHost(window.location.origin)) return
   const get = id => document.getElementById(id)
   const dialog = get('support-dialog')
   const views = ['support-start', 'support-home', 'support-create', 'support-thread']
@@ -155,15 +167,26 @@ export function initSupport() {
     } catch (error) { failure(error); delay = Math.min(delay * 2, 60000) }
     finally { polling = false; schedule() }
   }
-  for (const button of document.querySelectorAll('[data-support-open]')) button.addEventListener('click', () => {
+  function open(button) {
     if (dialog.open) return
     opener = button
     controller = new AbortController()
     busy = false
     delay = 5000
-    dialog.showModal()
+    if (standalone) dialog.show()
+    else dialog.showModal()
     run(null, initialise).finally(() => schedule())
-  })
+  }
+  for (const button of document.querySelectorAll('[data-support-open]')) {
+    button.setAttribute('aria-haspopup', 'dialog')
+    button.setAttribute('aria-controls', 'support-dialog')
+    button.removeAttribute('aria-label')
+    button.addEventListener('click', event => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      open(button)
+    })
+  }
   get('support-close').addEventListener('click', () => dialog.close())
   dialog.addEventListener('close', () => {
     controller?.abort()
@@ -242,4 +265,5 @@ export function initSupport() {
       status()
     })
   })
+  if (standalone) open(null)
 }

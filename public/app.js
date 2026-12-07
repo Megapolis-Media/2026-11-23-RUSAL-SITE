@@ -1,7 +1,7 @@
 import { ChatHistory } from './chat-history.js'
 import { predictions } from './predictions.js'
 import { initCarriageMotion } from './carriage-motion.js'
-import { initSupport } from './support.js'
+import { initSupport, setSupportEnabled } from './support.js'
 
 const get = id => document.getElementById(id)
 const broadcastControls = document.querySelector('.broadcast-controls')
@@ -303,6 +303,7 @@ function updateGreetings(data) {
 function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
   current = data
+  if (typeof data.supportEnabled === 'boolean') setSupportEnabled(data.supportEnabled)
   updateGreetings(data)
   watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть видео' : 'Смотреть эфир'
   for (const section of document.querySelectorAll('[data-promo]')) section.hidden = data.phase === 'replay'
