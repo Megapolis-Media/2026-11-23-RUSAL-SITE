@@ -115,7 +115,7 @@ test('admin session, chat settings and moderation work without the policy editor
   assert.equal((await (await request('/api/chat')).json()).messages.length, 1)
 })
 
-test('administrator can hide both support links persistently and restore them without touching chat', async t => {
+test('administrator can hide the footer support link persistently and restore it without touching chat', async t => {
   const { database, request } = await fixture(t)
   assert.equal((await (await request('/api/config')).json()).supportEnabled, true)
   const login = await request('/api/admin/login', { method: 'POST', headers: { Authorization: 'Bearer test-admin-password' } })
@@ -133,7 +133,7 @@ test('administrator can hide both support links persistently and restore them wi
     for (const path of ['/', '/index.html']) {
       const html = await (await request(path)).text()
       const links = html.match(/<a\b[^>]*\bdata-support-open\b[^>]*>/g)
-      assert.equal(links.length, 2)
+      assert.equal(links.length, 1)
       for (const link of links) assert.equal(/\bhidden\b/.test(link), !enabled)
     }
   }

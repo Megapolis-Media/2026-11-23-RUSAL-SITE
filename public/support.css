@@ -1,5 +1,4 @@
-.support-launcher, .support-under-chat { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ecc689; border-radius: 8px; padding: .7rem 1rem; min-height: 44px; background: #842b31; color: #fffaf2; font: inherit; font-weight: 750; line-height: 1.4; text-align: center; text-decoration: none; box-shadow: 0 2px 6px #07101d26; cursor: pointer; }
-.support-launcher:hover, .support-under-chat:hover { background: #6d2026; border-color: #ffdfaa; }
-.support-launcher:focus-visible, .support-under-chat:focus-visible { outline: 3px solid #ecc689; outline-offset: 4px; }
-.support-under-chat { margin-block-start: .8rem; font-size: .85rem; }
+.support-launcher { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ecc689; border-radius: 8px; padding: .7rem 1rem; min-height: 44px; background: #842b31; color: #fffaf2; font: inherit; font-weight: 750; line-height: 1.4; text-align: center; text-decoration: none; box-shadow: 0 2px 6px #07101d26; cursor: pointer; }
+.support-launcher:hover { background: #6d2026; border-color: #ffdfaa; }
+.support-launcher:focus-visible { outline: 3px solid #ecc689; outline-offset: 4px; }
 .footer-inner { flex-wrap: wrap; gap: 1rem; }

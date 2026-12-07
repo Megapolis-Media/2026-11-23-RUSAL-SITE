@@ -26,10 +26,10 @@ test('support always opens the permanent platform and sends only the current hos
   for (const source of ['', 'not a URL', 'file:///private/file', 'javascript:alert(1)']) assert.equal(supportLink(source), supportPortalUrl)
 })
 
-test('both links have a safe public fallback without JavaScript', async () => {
+test('the footer support link has a safe public fallback without JavaScript', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8')
   const links = html.match(/<a\b[^>]*\bdata-support-open\b[^>]*>/g)
-  assert.equal(links.length, 2)
+  assert.equal(links.length, 1)
   for (const link of links) {
     assert.ok(link.includes(`href="${supportPortalUrl}"`))
     assert.ok(link.includes('target="_blank"'))
@@ -38,9 +38,9 @@ test('both links have a safe public fallback without JavaScript', async () => {
   assert.equal(html.includes('id="support-dialog"'), false)
 })
 
-test('source copies configure links without a local support API or key and can hide both buttons', () => {
+test('source copies configure support without a local API or key and can hide the footer button', () => {
   const oldWindow = globalThis.window, oldDocument = globalThis.document
-  const links = [{ hidden: false }, { hidden: false }]
+  const links = [{ hidden: false }]
   try {
     globalThis.window = { location: { href: 'http://10.20.30.40:3000/internal?private=1' } }
     globalThis.document = { querySelectorAll: () => links }
