@@ -59,22 +59,14 @@ function facecastLink(value) {
 
 async function config(env, now = Date.now()) {
   const saved = env.DB ? Object.fromEntries((await rows(env.DB,
-    "SELECT name, value FROM settings WHERE name IN ('chat', 'chat_consent', 'broadcast_links', 'greetings_links')"
+    "SELECT name, value FROM settings WHERE name IN ('chat', 'broadcast_links', 'greetings_links')"
   )).map(row => [row.name, row.value])) : {}
   const broadcast = JSON.parse(saved.broadcast_links || '{}')
   const greetings = JSON.parse(saved.greetings_links || '{}')
   const automatic = now >= REPLAY ? 'replay' : now >= LIVE ? 'live' : 'before'
   const phase = broadcastPhases.has(env.BROADCAST_PHASE) ? env.BROADCAST_PHASE : automatic
-  const storedConsent = saved.chat_consent ?? null
-  const consent = storedConsent ? JSON.parse(storedConsent) : {
-    text: env.CHAT_CONSENT_TEXT || '', policyUrl: env.CHAT_POLICY_URL || '', version: env.CHAT_CONSENT_VERSION || '',
-  }
-  const hasPolicyDocument = consent.kind === 'policy'
-  const legacyPolicyUrl = !hasPolicyDocument && consent.text?.trim() ? httpsUrl(consent.policyUrl)?.href || '' : ''
-  const consentVersion = consent.version || ''
-  const policyUrl = consentVersion && (hasPolicyDocument || legacyPolicyUrl) ? '/chat-policy' : ''
   const chatEnabled = saved.chat !== 'closed'
-  const chatReady = Boolean(policyUrl && env.CHAT_ENABLED !== 'false')
+  const chatReady = env.CHAT_ENABLED !== 'false'
   const chatOpen = Boolean(env.DB && chatReady && chatEnabled)
   const musicClose = Date.parse(env.MUSIC_CLOSE_AT || '')
   const musicOpen = Boolean(env.DB && phase !== 'replay' && env.MUSIC_ENABLED !== 'false' && !(now >= musicClose))
@@ -88,7 +80,6 @@ async function config(env, now = Date.now()) {
   return {
     phase, maxOpen, maxUrl,
     chatOpen, musicOpen, chatReady, chatEnabled,
-    consentVersion, policyUrl, storedConsent, hasPolicyDocument, legacyPolicyUrl,
     radioUrl: broadcast.radioEnabled === false ? '' : broadcast.radioUrl || defaultSources.radioUrl,
     videoUrl: videoUrl || defaultSources.facecastUrl,
     adminSettings: {
@@ -235,12 +226,7 @@ async function submitChat(request, env, now) {
   if (!idPattern.test(id) || !firstName || !lastName || !company || !message) {
     return fail(400, 'Заполните имя, фамилию, предприятие и сообщение в пределах указанных размеров.')
   }
-  if (data.get('consent') !== 'yes') return fail(400, 'Подтвердите согласие на обработку данных.')
   if (await first(env.DB, 'SELECT id FROM messages WHERE id = ?', id)) return json({ ok: true })
-  const acceptedVersion = data.get('consentVersion')
-  if (acceptedVersion !== state.consentVersion && (state.storedConsent || acceptedVersion !== null)) {
-    return fail(409, 'Политика обновилась. Проверьте её и подтвердите согласие ещё раз.')
-  }
   const photo = data.get('photo')
   let bytes = null
   let mime = null
@@ -252,8 +238,9 @@ async function submitChat(request, env, now) {
   }
   if (!await rateLimit(request, env, 'chat', 8, now)) return fail(429, 'Подождите несколько секунд перед отправкой.')
   const statements = [
-    env.DB.prepare('INSERT INTO messages (id, first, last, company, message, created, consent_version, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, firstName, lastName, company, message, now, state.consentVersion, mime),
+    // The historical NOT NULL column remains compatible with existing databases and rollback.
+    env.DB.prepare("INSERT INTO messages (id, first, last, company, message, created, consent_version, photo) VALUES (?, ?, ?, ?, ?, ?, '', ?)")
+      .bind(id, firstName, lastName, company, message, now, mime),
   ]
   if (bytes) {
     for (let offset = 0; offset < bytes.length; offset += CHUNK_BYTES) {
@@ -302,41 +289,6 @@ async function readPhoto(env, id, includeHidden = false) {
 
 const upsert = 'INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value'
 
-async function chatConsentEditor(request, env) {
-  const { method } = request
-  if (method !== 'GET' && method !== 'POST') return fail(405, 'Метод не поддерживается.')
-  const current = await config(env)
-  if (method === 'GET') return json(await consentEditorState(env, current))
-
-  const data = await formData(request, 256 * 1024)
-  const policyText = data && field(data, 'policyText', 60000)
-  if (!policyText) return fail(400, 'Вставьте текст политики.')
-  const conflict = 'Текст политики уже изменился. Скопируйте свои правки и обновите страницу.'
-  if (data.get('version') !== current.consentVersion) return fail(409, conflict)
-
-  const previous = await consentEditorState(env, current)
-  if (policyText === previous.policyText) return json(previous)
-  const version = crypto.randomUUID()
-  const value = JSON.stringify({ kind: 'policy', version })
-  const [saved] = await env.DB.batch([
-    env.DB.prepare(upsert + ' WHERE settings.value = ?').bind('chat_consent', value, current.storedConsent),
-    env.DB.prepare(`INSERT INTO settings (name, value)
-      SELECT ?, ? WHERE EXISTS (SELECT 1 FROM settings WHERE name = 'chat_consent' AND value = ?)`)
-      .bind('chat_policy:' + version, policyText, value),
-  ])
-  if (!saved.meta.changes) return fail(409, conflict)
-  return json(await consentEditorState(env, await config(env)))
-}
-
-async function readPolicyText(env, state) {
-  if (!state.hasPolicyDocument) return ''
-  return (await first(env.DB, 'SELECT value FROM settings WHERE name = ?', 'chat_policy:' + state.consentVersion))?.value || ''
-}
-
-async function consentEditorState(env, state) {
-  return { policyText: await readPolicyText(env, state), version: state.consentVersion, chatOpen: state.chatOpen, chatReady: state.chatReady }
-}
-
 function optionalLink(value, parse = httpsUrl) {
   if (typeof value !== 'string' || value.length > linkLength) return null
   const trimmed = value.trim()
@@ -380,7 +332,6 @@ async function admin(request, env, url) {
     await change(env.DB, 'DELETE FROM admin_sessions WHERE token_hash = ?', hash)
     return json({ ok: true })
   }
-  if (pathname === '/api/admin/chat-consent') return await chatConsentEditor(request, env)
   if (request.method === 'GET' && pathname === '/api/admin/state') {
     const state = await config(env)
     const cursor = Number(url.searchParams.get('before'))
@@ -462,9 +413,6 @@ export function createWorker(assetResponse) {
       try {
         if (!path.startsWith('/api/')) {
           if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Метод не поддерживается.')
-          if (['/chat-consent', '/chat-consent/', '/chat-consent.html'].includes(path)) {
-            return new Response(null, { status: 302, headers: { ...security, Location: '/admin', 'Cache-Control': 'no-store' } })
-          }
           const policy = ['/admin', '/admin/', '/admin.html'].includes(path) ? csp.replace("img-src 'self'", "img-src 'self' blob:") : csp
           return await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy }, request.headers.get('Range'))
             || fail(404, 'Страница не найдена.')
@@ -476,17 +424,13 @@ export function createWorker(assetResponse) {
           }
         }
         if (path === '/api/config' && request.method === 'GET') {
-          const { storedConsent, hasPolicyDocument, legacyPolicyUrl, adminSettings, chatReady, chatEnabled, ...publicConfig } = await config(env)
+          const { adminSettings, chatReady, chatEnabled, ...publicConfig } = await config(env)
           const response = json(publicConfig)
           if (!/(?:^|;\s*)rusal_client=[a-f0-9-]{36}(?:;|$)/.test(request.headers.get('Cookie') || '')) {
             const secure = url.protocol === 'https:' ? '; Secure' : ''
             response.headers.set('Set-Cookie', 'rusal_client=' + crypto.randomUUID() + '; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax' + secure)
           }
           return response
-        }
-        if (path === '/api/chat-policy' && request.method === 'GET') {
-          const state = await config(env)
-          return json({ policyText: await readPolicyText(env, state), legacyPolicyUrl: state.legacyPolicyUrl })
         }
         if (!env.DB) return fail(503, 'Хранилище временно недоступно.')
         if (path.startsWith('/api/admin/')) return await admin(request, env, url)
