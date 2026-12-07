@@ -118,12 +118,14 @@
                 <section class="chat-feed" aria-labelledby="chat-feed-title">
                   <h3 id="chat-feed-title">Сообщения</h3>
                   <div class="chat-feed-body">
-                    <p id="chat-feed-status" role="status">Загружаем сообщения…</p>
-                    <ul id="messages" class="messages"></ul>
-                    <nav class="chat-pages" aria-label="Страницы сообщений">
-                      <button class="text-button" id="newer" type="button" hidden>Новые сообщения</button>
-                      <button class="text-button" id="older" type="button" hidden>Ранние сообщения</button>
-                    </nav>
+                    <p class="chat-history-status" id="chat-history-status" role="status"></p>
+                    <div class="chat-scroll" id="chat-scroll" role="region" aria-label="История сообщений" tabindex="0">
+                      <p id="chat-feed-status" role="status">Загружаем сообщения…</p>
+                      <ul id="messages" class="messages"></ul>
+                    </div>
+                    <button class="chat-latest" id="chat-latest" type="button" aria-label="К последним сообщениям" aria-controls="messages" hidden>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+                    </button>
                   </div>
                 </section>
                 <form id="chat-form" class="chat-form" aria-label="Форма сообщения">

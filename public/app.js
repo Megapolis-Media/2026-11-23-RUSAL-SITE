@@ -1,3 +1,4 @@
+import { ChatHistory } from './chat-history.js'
 import { predictions } from './predictions.js'
 import { initCarriageMotion } from './carriage-motion.js'
 
@@ -21,7 +22,6 @@ const watchStatus = get('watch-status')
 const fortune = get('fortune')
 const chatForm = get('chat-form')
 const chatClosed = 'Отправка сообщений временно закрыта.'
-const mobileChat = matchMedia('(max-width: 660px)')
 const chatDialog = get('chat-details')
 const chatDialogClose = get('chat-details-close')
 const chatContinue = get('chat-continue')
@@ -34,11 +34,19 @@ let radioTimer
 let videoTimer
 let loadedVideo = ''
 let introFinished = false
-const feedPages = [null]
-const reducedFeedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-let nextFeedPage = null
-let feedRequest = 0
-let latestMessages = []
+const chatScroll = get('chat-scroll')
+const chatLatest = get('chat-latest')
+const chatHistory = new ChatHistory(before => {
+  const query = new URLSearchParams({ limit: '30' })
+  if (before) query.set('before', before)
+  return api('chat?' + query)
+})
+let feedBusy = false
+let olderPending = false
+let refreshPending = false
+let feedAnchor = null
+let feedRendered = false
+let feedFollowing = true
 
 for (const button of document.querySelectorAll('.table-hotspot')) {
   const dialog = get(button.getAttribute('aria-controls'))
@@ -381,84 +389,92 @@ function messageItem(message) {
   return item
 }
 
-async function renderMessages(messages, mobile, request) {
+function renderMessages(messages) {
   const container = get('messages')
-  const visible = mobile ? messages.slice(0, 2).reverse() : messages
-  const ids = visible.map(message => message.id).join(',')
+  const ids = messages.map(message => message.id).join(',')
   if (container.dataset.ids === ids) return
-
   const previous = new Map(Array.from(container.children, item => [item.dataset.messageId, item]))
-  const items = visible.map(message => previous.get(message.id) || messageItem(message))
-  const animate = request !== undefined && mobile && !reducedFeedMotion.matches &&
-    previous.size > 0 && items.some(item => !previous.has(item.dataset.messageId))
-  const position = item => item.getBoundingClientRect().top - container.getBoundingClientRect().top
-  const offsets = new Map()
-
-  if (animate) {
-    const exits = []
-    for (const item of previous.values()) {
-      if (items.includes(item)) {
-        offsets.set(item, position(item))
-      } else {
-        exits.push(item.animate([
-          { transform: 'translateY(0)', opacity: 1 },
-          { transform: 'translateY(-45%)', opacity: 0 },
-        ], { duration: 140, easing: 'ease-in' }).finished)
-      }
-    }
-    if (exits.length) await Promise.allSettled(exits)
-    if (request !== feedRequest) return
-  }
-
-  container.replaceChildren(...items)
+  container.replaceChildren(...messages.map(message => previous.get(message.id) || messageItem(message)))
   container.dataset.ids = ids
-  if (animate) {
-    for (const item of items) {
-      const existing = offsets.has(item)
-      const distance = existing ? offsets.get(item) - position(item) : 24
-      item.animate([
-        { transform: `translateY(${distance}px)`, opacity: existing ? 1 : 0 },
-        { transform: 'translateY(0)', opacity: 1 },
-      ], { duration: 200, easing: 'ease-out' })
+}
+
+function updateLatestButton() {
+  const distance = chatScroll.scrollHeight - chatScroll.clientHeight - chatScroll.scrollTop
+  feedFollowing = distance < 48
+  chatLatest.hidden = feedFollowing
+}
+
+function rememberFeedAnchor() {
+  const top = chatScroll.getBoundingClientRect().top
+  const item = [...get('messages').children].find(node => node.getBoundingClientRect().bottom > top)
+  feedAnchor = item ? { id: item.dataset.messageId, offset: item.getBoundingClientRect().top - top } : null
+}
+
+function restoreFeedAnchor() {
+  if (!feedAnchor) return
+  const item = [...get('messages').children].find(node => node.dataset.messageId === feedAnchor.id)
+  if (item) chatScroll.scrollTop += item.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - feedAnchor.offset
+}
+
+function renderChatHistory() {
+  const follow = !feedRendered || feedFollowing
+  rememberFeedAnchor()
+  renderMessages(chatHistory.messages)
+  if (follow) chatScroll.scrollTop = chatScroll.scrollHeight
+  else restoreFeedAnchor()
+  feedRendered = true
+  updateLatestButton()
+  rememberFeedAnchor()
+}
+
+async function refreshMessages(older = false) {
+  if (feedBusy) {
+    if (older) olderPending = true
+    else refreshPending = true
+    return
+  }
+  feedBusy = true
+  let succeeded = false
+  if (older) get('chat-history-status').textContent = 'Загружаем историю…'
+  try {
+    await (older ? chatHistory.loadOlder() : chatHistory.refresh())
+    renderChatHistory()
+    get('chat-history-status').textContent = ''
+    get('chat-feed-status').textContent = chatHistory.messages.length ? '' : 'Здесь пока нет сообщений.'
+    succeeded = true
+  } catch {
+    const status = older ? 'chat-history-status' : 'chat-feed-status'
+    get(status).textContent = 'Не удалось обновить чат. Попробуем снова.'
+  } finally {
+    feedBusy = false
+    if (refreshPending) {
+      refreshPending = false
+      refreshMessages()
+    } else if (olderPending || (succeeded && chatHistory.hasOlder && chatScroll.scrollHeight <= chatScroll.clientHeight)) {
+      olderPending = false
+      if (chatHistory.hasOlder) requestAnimationFrame(() => refreshMessages(true))
     }
   }
 }
-
-async function refreshMessages() {
-  const request = ++feedRequest
-  const mobile = mobileChat.matches
-  try {
-    const query = new URLSearchParams({ limit: mobile ? '2' : '3' })
-    const before = mobile ? null : feedPages.at(-1)
-    if (before) query.set('before', before)
-    const { messages, next } = await api('chat?' + query)
-    if (request !== feedRequest) return
-    if (!before) latestMessages = messages
-    await renderMessages(messages, mobile, request)
-    if (request !== feedRequest) return
-    if (!mobile) nextFeedPage = next
-    get('chat-feed-status').textContent = messages.length ? '' : 'Здесь пока нет сообщений.'
-    get('newer').hidden = mobile || feedPages.length <= 1
-    get('older').hidden = mobile || !nextFeedPage
-  } catch {
-    if (request === feedRequest) get('chat-feed-status').textContent = 'Не удалось обновить чат. Попробуем снова.'
-  }
-}
-mobileChat.addEventListener('change', () => {
-  if (mobileChat.matches) renderMessages(latestMessages, true)
-  refreshMessages()
+chatScroll.addEventListener('scroll', () => {
+  updateLatestButton()
+  rememberFeedAnchor()
+  if (chatScroll.scrollTop < 80 && chatHistory.hasOlder) refreshMessages(true)
+}, { passive: true })
+const feedResizeObserver = new ResizeObserver(() => {
+  if (!feedRendered) return
+  if (feedFollowing) chatScroll.scrollTop = chatScroll.scrollHeight
+  else restoreFeedAnchor()
+  updateLatestButton()
+  rememberFeedAnchor()
 })
-get('older').addEventListener('click', () => {
-  if (!nextFeedPage) return
-  feedPages.push(nextFeedPage)
-  nextFeedPage = null
-  refreshMessages()
-})
-get('newer').addEventListener('click', () => {
-  if (feedPages.length <= 1) return
-  feedPages.pop()
-  nextFeedPage = null
-  refreshMessages()
+feedResizeObserver.observe(get('messages'))
+feedResizeObserver.observe(chatScroll)
+chatLatest.addEventListener('click', () => {
+  feedFollowing = true
+  chatScroll.scrollTop = chatScroll.scrollHeight
+  updateLatestButton()
+  rememberFeedAnchor()
 })
 
 function handleForm(form, route, allowed, status, build, success) {
@@ -481,8 +497,7 @@ function handleForm(form, route, allowed, status, build, success) {
       if (form === chatForm && chatDialog.open) chatDialog.close()
       showStatus(status, success)
       if (route === 'chat') {
-        feedPages.length = 1
-        nextFeedPage = null
+        feedFollowing = true
         await refreshMessages()
       }
     } catch (error) {
