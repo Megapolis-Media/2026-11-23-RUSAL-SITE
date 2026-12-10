@@ -447,7 +447,8 @@ export function createWorker(assetResponse, supportBridge = createSupportBridge(
         }
         if (path === '/api/config' && request.method === 'GET') {
           const { adminSettings, chatReady, chatEnabled, ...publicConfig } = await config(env)
-          const response = json(publicConfig)
+          const response = json({ ...publicConfig,
+            supportWidgetOrigin: publicConfig.supportEnabled ? supportBridge.widgetOrigin(request, env) : null })
           if (!/(?:^|;\s*)rusal_client=[a-f0-9-]{36}(?:;|$)/.test(request.headers.get('Cookie') || '')) {
             const secure = url.protocol === 'https:' ? '; Secure' : ''
             response.headers.set('Set-Cookie', 'rusal_client=' + crypto.randomUUID() + '; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax' + secure)

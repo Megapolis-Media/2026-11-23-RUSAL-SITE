@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createWorker } from '../server/worker.mjs'
 import { supportPortalUrl, supportLink } from '../public/support-location.js'
-import { initSupport, setSupportEnabled } from '../public/support.js'
+import { initSupport } from '../public/support.js'
 import { createAdminSupport } from '../public/admin-support.js'
 
-test('support always opens the permanent platform and sends only the current hostname', () => {
+test('the fallback URL sends only the current hostname to the permanent platform', () => {
   assert.equal(supportPortalUrl, 'https://help.megapolis.media/websites/')
   for (const [source, domain] of [
     ['https://radio.company.local:8443/chat?private=value#secret', 'radio.company.local'],
@@ -35,26 +35,51 @@ test('the footer support link has a safe public fallback without JavaScript', as
     assert.ok(link.includes('target="_blank"'))
     assert.ok(link.includes('rel="noopener noreferrer"'))
   }
-  assert.equal(html.includes('id="support-dialog"'), false)
+  assert.ok(html.includes('id="support-dialog"'))
 })
 
 test('source copies configure support without a local API or key and can hide the footer button', () => {
   const oldWindow = globalThis.window, oldDocument = globalThis.document
-  const links = [{ hidden: false }]
+  const links = [{ hidden: false, setAttribute() {}, removeAttribute() {} }]
   try {
     globalThis.window = { location: { href: 'http://10.20.30.40:3000/internal?private=1' } }
-    globalThis.document = { querySelectorAll: () => links }
-    initSupport()
+    globalThis.document = { querySelectorAll: () => links, getElementById: () => null }
+    const support = initSupport()
     for (const link of links) {
       assert.equal(link.href, supportPortalUrl + '?domain=10.20.30.40')
       assert.equal(link.target, '_blank')
       assert.equal(link.rel, 'noopener noreferrer')
     }
-    setSupportEnabled(false)
+    support.configure({ supportEnabled: false })
     assert.ok(links.every(link => link.hidden))
-    setSupportEnabled(true)
+    support.configure({ supportEnabled: true })
     assert.ok(links.every(link => !link.hidden))
   } finally { globalThis.window = oldWindow; globalThis.document = oldDocument }
+})
+
+test('only the configured RUSAL origin or an explicit loopback test enables the widget', async () => {
+  const worker = createWorker(async () => null)
+  const origin = 'https://rusal.knzteam.ru'
+  const env = {
+    DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }) },
+    PUBLIC_ORIGIN: origin,
+    RUSAL_SUPPORT_API_KEY: 'test_fixture_integration_key_12345',
+  }
+  const mode = async (address, settings) => {
+    const response = await worker.fetch(new Request(address + '/api/config'), settings)
+    const publicConfig = await response.json()
+    assert.ok(!JSON.stringify(publicConfig).includes(env.RUSAL_SUPPORT_API_KEY))
+    return publicConfig.supportWidgetOrigin
+  }
+  assert.equal(await mode(origin, env), origin)
+  assert.equal(await mode(origin, { ...env, RUSAL_SUPPORT_API_KEY: '' }), null)
+  assert.equal(await mode(origin, { ...env, PUBLIC_ORIGIN: '' }), null)
+  assert.equal(await mode(origin, { ...env, DB: undefined }), null)
+  assert.equal(await mode('https://radio.company.local', env), null)
+  assert.equal(await mode('https://radio.company.local', { ...env, PUBLIC_ORIGIN: 'https://radio.company.local' }), null)
+  const loopback = 'http://127.0.0.1:3010'
+  assert.equal(await mode(loopback, { ...env, PUBLIC_ORIGIN: loopback }), null)
+  assert.equal(await mode(loopback, { ...env, PUBLIC_ORIGIN: loopback, RUSAL_SUPPORT_LOCAL_TEST: '1' }), loopback)
 })
 
 test('old support URLs redirect to the permanent platform without leaking paths or arbitrary query strings', async () => {

@@ -3,8 +3,11 @@
 export function createSupportBridge(upstreamFetch = globalThis.fetch) {
   const cookieName = '__Host-rusal-support'
   const tokenPattern = /^[A-Za-z0-9_-]{20,512}$/
+  const recoveryPattern = /^[A-HJ-NP-Z2-9]{4}$/
+  const publicOrigin = 'https://rusal.knzteam.ru'
   const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
   const statuses = new Set(['NEW', 'IN_PROGRESS', 'CLOSED'])
+  const subjects = new Set(['Технический вопрос', 'Общий вопрос'])
   const encoder = new TextEncoder()
 
   class SupportError extends Error {
@@ -36,6 +39,16 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
       }
       return { key, base: base.href.replace(/\/$/, ''), origin: site.origin }
     } catch { throw new SupportError(503, 'Поддержка пока не подключена. Попробуйте позже.') }
+  }
+  function widgetOrigin(request, env) {
+    if (!env.DB) return null
+    try {
+      const { origin } = configuration(env)
+      const site = new URL(origin)
+      const localTest = env.RUSAL_SUPPORT_LOCAL_TEST === '1' &&
+        ['localhost', '127.0.0.1', '[::1]'].includes(site.hostname)
+      return origin === new URL(request.url).origin && (origin === publicOrigin || localTest) ? origin : null
+    } catch { return null }
   }
   async function boundedJson(source, maximum) {
     if (Number(source.headers.get('Content-Length')) > maximum) throw new RangeError()
@@ -78,7 +91,12 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
   }
   function visitor(value) {
     if (!object(value) || !integer(value.id) || value.kind !== 'guest' || !text(value.name, 1, 120)) return invalid()
-    return { id: value.id, kind: 'guest', name: value.name }
+    return { id: value.id, kind: 'guest', name: value.name, email: text(value.email, 3, 254) ? value.email : null }
+  }
+  function contactEmail(value) {
+    const email = requiredText(value, 254)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new SupportError(400, 'Проверьте email для связи.')
+    return email
   }
   function session(value) {
     if (!object(value) || typeof value.visitorToken !== 'string' || !tokenPattern.test(value.visitorToken)) return invalid()
@@ -115,7 +133,8 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
     if (!response.ok) {
       const code = object(data) && typeof data.code === 'string' ? data.code : ''
       if (code === 'INTEGRATION_UNAUTHORIZED') throw new SupportError(502, 'Настройки подключения поддержки требуют проверки.', code)
-      if (response.status === 401 && code === 'SESSION_INVALID') throw new SupportError(401, 'Сессия поддержки завершена. Укажите имя заново.', code)
+      if (response.status === 401 && code === 'SESSION_INVALID') throw new SupportError(401, 'Сессия поддержки завершена. Откройте её по коду или начните новое обращение.', code)
+      if (response.status === 401 && code === 'RECOVERY_INVALID') throw new SupportError(401, 'Проверьте код. Код действует семь дней.', code)
       if (response.status === 429) throw new SupportError(429, 'Слишком много запросов. Попробуйте через минуту.')
       if (response.status === 404) throw new SupportError(404, 'Обращение не найдено или недоступно.')
       if (response.status === 409) throw new SupportError(409, 'Обращение закрыто или уже изменилось. Обновите переписку.')
@@ -181,13 +200,15 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
       await limit(env, settings, 'global', 'all', 1200)
       if (write && ['session', 'session/recover'].includes(action)) {
         await limit(env, settings, 'start', request.headers.get('CF-Connecting-IP') || 'unknown', 30)
-        const data = await input(request, action === 'session' ? ['name'] : ['recoveryCode'])
+        const data = await input(request, action === 'session' ? ['name', 'email'] : ['recoveryCode'])
         let value
         if (action === 'session') {
-          value = await platform(settings, '/sessions', undefined, { kind: 'guest', name: requiredText(data.name, 120) })
+          value = await platform(settings, '/sessions', readCookie(request),
+            { kind: 'guest', name: requiredText(data.name, 120), email: contactEmail(data.email) })
         } else {
-          if (typeof data.recoveryCode !== 'string' || !tokenPattern.test(data.recoveryCode)) throw new SupportError(400, 'Некорректный код восстановления.')
-          value = await platform(settings, '/sessions/resume', undefined, { token: data.recoveryCode })
+          const recoveryCode = typeof data.recoveryCode === 'string' ? data.recoveryCode.trim().toUpperCase() : ''
+          if (!recoveryPattern.test(recoveryCode)) throw new SupportError(400, 'Введите четыре символа кода.')
+          value = await platform(settings, '/sessions/recover', undefined, { recoveryCode })
         }
         const active = session(value)
         return setCookie(json({ visitor: active.visitor }), active.token)
@@ -196,7 +217,13 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
       await limit(env, settings, 'session', active.token, 120)
       const respond = (data, status = 200) => setCookie(json(data, status), active.token)
       if (action === 'session') return respond({ visitor: active.visitor })
-      if (action === 'session/recovery-code') { await input(request, []); return respond({ recoveryCode: active.token }) }
+      if (action === 'session/recovery-code') {
+        await input(request, [])
+        const code = await platform(settings, '/sessions/recovery-code', active.token, {})
+        if (!object(code) || typeof code.recoveryCode !== 'string' || !recoveryPattern.test(code.recoveryCode) ||
+            typeof code.expiresAt !== 'string' || !Number.isFinite(Date.parse(code.expiresAt))) return invalid()
+        return respond({ recoveryCode: code.recoveryCode, expiresAt: code.expiresAt })
+      }
       if (action === 'session/forget') {
         await input(request, [])
         await platform(settings, '/sessions/revoke', active.token, {})
@@ -209,9 +236,9 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
       if (action === 'tickets') {
         const data = await input(request, ['subject', 'body', 'clientRequestId', 'contactEmail'])
         const payload = { subject: requiredText(data.subject, 160), body: requiredText(data.body, 4000), clientRequestId: requestId(data.clientRequestId) }
+        if (!subjects.has(payload.subject)) throw new SupportError(400, 'Выберите тему обращения из списка.')
         if (data.contactEmail !== undefined && data.contactEmail !== '') {
-          if (!text(data.contactEmail, 3, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.contactEmail)) throw new SupportError(400, 'Проверьте email для связи.')
-          payload.contactEmail = data.contactEmail
+          payload.contactEmail = contactEmail(data.contactEmail)
         }
         const result = await platform(settings, '/tickets', active.token, payload)
         return respond({ ticket: ticket(result?.ticket) }, 201)
@@ -247,5 +274,5 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
       return json({ ...result, portalUrl: settings.base.replace(/\/api\/v1$/, '/support') })
     } catch (error) { return failure(error) }
   }
-  return { handle, proof, inbox }
+  return { handle, proof, inbox, widgetOrigin }
 }

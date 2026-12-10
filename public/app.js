@@ -1,7 +1,7 @@
 import { ChatHistory } from './chat-history.js'
 import { predictions } from './predictions.js'
 import { initCarriageMotion } from './carriage-motion.js'
-import { initSupport, setSupportEnabled } from './support.js'
+import { initSupport } from './support.js'
 import { initHeroIntro } from './hero-intro.js'
 
 const get = id => document.getElementById(id)
@@ -283,7 +283,7 @@ function updateGreetings(data) {
 function applyConfig(data) {
   if (current.phase !== data.phase || current.videoUrl !== data.videoUrl) watchStatus.hidden = true
   current = data
-  if (typeof data.supportEnabled === 'boolean') setSupportEnabled(data.supportEnabled)
+  support.configure(data)
   updateGreetings(data)
   watchBroadcast.textContent = data.phase === 'replay' ? 'Смотреть видео' : 'Смотреть эфир'
   for (const section of document.querySelectorAll('[data-promo]')) section.hidden = data.phase === 'replay'
@@ -532,7 +532,7 @@ handleForm(chatForm, 'chat', 'chatOpen', 'chat-status', (form, id) => {
 
 initHeroMotion()
 initPredictionTrain()
-initSupport()
+const support = initSupport()
 function updateBroadcastSpace() {
   document.documentElement.style.setProperty('--broadcast-space', `${Math.ceil(broadcastControls.getBoundingClientRect().height + 8)}px`)
 }
