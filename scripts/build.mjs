@@ -14,7 +14,7 @@ async function assetsFrom(dir, prefix = '') {
 const assets = await assetsFrom('public')
 for (const asset of [
   '/admin.html', '/admin.js', '/admin.css',
-  '/support.js', '/support.css', '/support-location.js',
+  '/support.js', '/support-client.js', '/support.css', '/support-location.js',
   '/admin-support.js',
   '/index.html', '/app.js', '/hero-intro.js', '/chat-history.js', '/carriage-motion.js', '/carriage-motion.css',
   '/railway-preview.js', '/railway-preview.css', '/railway-model.js', '/snow.js',
