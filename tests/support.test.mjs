@@ -27,7 +27,8 @@ async function fixture(t) {
     } } }
   const calls = [], visitors = new Map(), tickets = [], messages = [], requestIds = new Map(), messageIds = new Map(), recoveries = new Map()
   let override
-  const publicTicket = ticket => ({ id: ticket.id, ticketId: ticket.ticketId, subject: ticket.subject, status: ticket.status, privateNote: 'must not escape' })
+  const publicTicket = ({ id, ticketId, subject, status, createdAt, closedAt = null }) =>
+    ({ id, ticketId, subject, status, createdAt, closedAt, privateNote: 'must not escape' })
   const reply = (data, status = 200) => Response.json(data, { status })
   const upstream = async (target, options) => {
     const url = new URL(target)
@@ -60,7 +61,7 @@ async function fixture(t) {
       visitors.set(next, visitor)
       return reply({ visitorToken: next, visitor })
     }
-    if (path === '/site/tickets') return reply({ tickets: tickets.map(ticket => ({ ...publicTicket(ticket), visitorName: 'Тестовый посетитель', createdAt: new Date().toISOString() })), hasMore: false, nextCursor: null })
+    if (path === '/site/tickets') return reply({ tickets: tickets.map(ticket => ({ ...publicTicket(ticket), visitorName: 'Тестовый посетитель' })), hasMore: false, nextCursor: null })
     if (!visitors.has(token)) return reply({ code: 'SESSION_INVALID' }, 401)
     const visitor = visitors.get(token)
     if (path === '/sessions/recovery-code') {
@@ -77,12 +78,12 @@ async function fixture(t) {
       const requestId = visitor.id + ':' + body.clientRequestId
       let ticket = requestIds.get(requestId)
       if (!ticket) {
-        ticket = { id: tickets.length + 1, ticketId: 'TEST-' + (tickets.length + 1), subject: body.subject, status: 'NEW', visitorId: visitor.id }
+        ticket = { id: tickets.length + 1, ticketId: 'TEST-' + (tickets.length + 1), subject: body.subject, status: 'NEW', visitorId: visitor.id, createdAt: new Date().toISOString() }
         tickets.push(ticket)
         requestIds.set(requestId, ticket)
         messages.push({ id: messages.length + 1, ticket: ticket.id, thread: 'client', authorType: 'visitor', authorName: visitors.get(token).name, body: body.body, createdAt: new Date().toISOString() })
       }
-      return reply({ ticket: publicTicket(ticket), messages: [], privateEscalation: 'must not escape' }, 201)
+      return reply({ ticket: publicTicket(ticket), messages: messages.filter(m => m.ticket === ticket.id), privateEscalation: 'must not escape' }, 201)
     }
     const match = path.match(/^\/tickets\/(\d+)\/messages$/)
     const ticket = match && tickets.find(t => t.id === Number(match[1]) && t.visitorId === visitor.id)
@@ -172,7 +173,10 @@ test('visitors can create tickets and messages idempotently; another visitor can
   const created = await f.request('tickets', body, first)
   assert.equal(created.status, 201)
   const data = await created.json()
-  assert.deepEqual(Object.keys(data), ['ticket'])
+  assert.deepEqual(Object.keys(data), ['ticket', 'messages'])
+  assert.equal(data.ticket.createdAt, f.tickets[0].createdAt)
+  assert.equal(data.ticket.closedAt, null)
+  assert.equal(data.messages[0].body, body.body)
   assert.ok(!JSON.stringify(data).includes('must not escape'))
   assert.equal((await f.request('tickets', body, first)).status, 201)
   assert.equal(f.tickets.length, 1)
@@ -201,6 +205,7 @@ test('CSRF, identity spoofing, invalid pagination and oversized input are reject
   assert.equal((await f.request('session', { name: 'Тест', email: 'invalid' })).status, 400)
   assert.equal((await f.request('tickets', { subject: 'Произвольная тема', body: 'Тест', clientRequestId: crypto.randomUUID() }, cookie)).status, 400)
   assert.equal((await f.request('tickets?before=-1', undefined, cookie)).status, 400)
+  assert.equal((await f.request('tickets?limit=101', undefined, cookie)).status, 400)
   assert.equal((await f.request('tickets/1/messages?after=NaN', undefined, cookie)).status, 400)
   assert.equal((await f.request('tickets', { subject: 'x', body: 'x', clientRequestId: 'not-a-uuid' }, cookie)).status, 400)
   assert.equal((await f.request('tickets', { subject: 'x', body: 'x'.repeat(25000), clientRequestId: crypto.randomUUID() }, cookie)).status, 413)

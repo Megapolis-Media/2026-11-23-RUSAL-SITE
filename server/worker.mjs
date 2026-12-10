@@ -430,10 +430,13 @@ export function createWorker(assetResponse, supportBridge = createSupportBridge(
           if (portal) {
             return new Response(null, { status: 302, headers: { Location: supportLink(url.origin), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
           }
-          const policy = ['/admin', '/admin/', '/admin.html'].includes(path) ? csp.replace("img-src 'self'", "img-src 'self' blob:") : csp
+          const homepage = path === '/' || path === '/index.html'
+          let policy = csp
+          if (homepage) policy = csp.replace("script-src 'self'", "script-src 'self' https://help.megapolis.media/websites/widget/v1.js")
+          if (['/admin', '/admin/', '/admin.html'].includes(path)) policy = csp.replace("img-src 'self'", "img-src 'self' blob:")
           const asset = await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy }, request.headers.get('Range'))
           if (!asset) return fail(404, 'Страница не найдена.')
-          if (request.method === 'GET' && ['/', '/index.html'].includes(path) && !(await config(env)).supportEnabled) {
+          if (request.method === 'GET' && homepage && !(await config(env)).supportEnabled) {
             // Apply the stored setting before paint, including when JavaScript is unavailable.
             return new Response((await asset.text()).replaceAll('data-support-open', 'data-support-open hidden'), { status: asset.status, headers: asset.headers })
           }

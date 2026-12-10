@@ -35,7 +35,7 @@ test('the footer support link has a safe public fallback without JavaScript', as
     assert.ok(link.includes('target="_blank"'))
     assert.ok(link.includes('rel="noopener noreferrer"'))
   }
-  assert.ok(html.includes('id="support-dialog"'))
+  assert.match(html, /<template id="support-embed">\s*<script type="module" src="https:\/\/help\.megapolis\.media\/websites\/widget\/v1\.js"><\/script>\s*<megapolis-support header-color="#[A-F0-9]{6}"><\/megapolis-support>\s*<\/template>/)
 })
 
 test('source copies configure support without a local API or key and can hide the footer button', () => {
@@ -54,6 +54,54 @@ test('source copies configure support without a local API or key and can hide th
     assert.ok(links.every(link => link.hidden))
     support.configure({ supportEnabled: true })
     assert.ok(links.every(link => !link.hidden))
+  } finally { globalThis.window = oldWindow; globalThis.document = oldDocument }
+})
+
+test('only a working shared module replaces the portal link for the browser origin', () => {
+  const oldWindow = globalThis.window, oldDocument = globalThis.document
+  const origin = 'https://rusal.knzteam.ru'
+  const link = { hidden: false }
+  const scripts = []
+  let added, defined = false
+  const widget = { remove() { added = undefined } }
+  const component = { localName: 'megapolis-support', cloneNode: () => widget }
+  const moduleSource = { type: 'module', src: supportPortalUrl + 'widget/v1.js' }
+  const template = {
+    content: { querySelector: tag => tag === 'script' ? moduleSource : component },
+    after(node) { added = node },
+  }
+  try {
+    globalThis.window = { location: { origin, href: origin + '/' }, customElements: { get: () => defined } }
+    globalThis.document = {
+      querySelectorAll: () => [link], getElementById: () => template, createElement: () => ({}),
+      head: { append: script => scripts.push(script) },
+    }
+    const support = initSupport()
+    support.configure({ supportEnabled: true, supportWidgetOrigin: 'https://different.example' })
+    assert.equal(scripts.length, 0)
+    assert.equal(link.hidden, false)
+
+    const connected = { supportEnabled: true, supportWidgetOrigin: origin }
+    support.configure(connected)
+    support.configure(connected)
+    assert.equal(scripts.length, 1)
+    assert.equal(scripts[0].type, 'module')
+    assert.equal(scripts[0].src, moduleSource.src)
+    assert.equal(link.hidden, false)
+    scripts[0].onload()
+    assert.equal(added, undefined)
+    assert.equal(link.hidden, false)
+
+    defined = true
+    scripts[0].onload()
+    assert.equal(added, widget)
+    assert.equal(link.hidden, true)
+    support.configure({ supportEnabled: false })
+    assert.equal(added, undefined)
+    assert.equal(link.hidden, true)
+    support.configure({ supportEnabled: true, supportWidgetOrigin: null })
+    assert.equal(added, undefined)
+    assert.equal(link.hidden, false)
   } finally { globalThis.window = oldWindow; globalThis.document = oldDocument }
 })
 

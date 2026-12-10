@@ -180,65 +180,10 @@
       <a class="support-launcher" href="https://help.megapolis.media/websites/" target="_blank" rel="noopener noreferrer" data-support-open aria-label="Техническая поддержка — откроется в новой вкладке">Техническая поддержка</a>
     </div>
   </footer>
-  <dialog class="support-dialog" id="support-dialog" aria-labelledby="support-title">
-    <header class="support-head">
-      <div>
-        <h2 id="support-title" tabindex="-1" autofocus>Техническая поддержка</h2>
-        <p id="support-topic" hidden></p>
-        <p id="support-ticket-status" class="support-ticket-status" role="status" hidden></p>
-      </div>
-      <form method="dialog"><button class="support-close" aria-label="Закрыть поддержку">×</button></form>
-    </header>
-    <div class="support-view support-scroll" id="support-loading" hidden>
-      <p id="support-loading-text">Загружаем поддержку…</p>
-      <button class="support-text" id="support-retry" type="button" hidden>Повторить</button>
-      <a id="support-portal" class="support-text" href="https://help.megapolis.media/websites/" target="_blank" rel="noopener noreferrer" hidden>Открыть общую форму</a>
-    </div>
-    <form class="support-view support-scroll" id="support-start" hidden>
-      <label>Имя<input name="name" autocomplete="given-name" maxlength="120" required></label>
-      <label>Эл. почта<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-      <label>Тема<select name="subject" required>
-        <option value="" selected disabled>Выберите тему</option>
-        <option>Технический вопрос</option>
-        <option>Общий вопрос</option>
-      </select></label>
-      <label>Сообщение<textarea name="body" rows="2" maxlength="4000" required></textarea></label>
-      <button class="button" type="submit">Начать чат</button>
-      <button class="support-text" id="support-have-code" type="button">У меня есть код</button>
-      <button class="support-text" id="support-back-chat" type="button" hidden>К переписке</button>
-    </form>
-    <form class="support-view support-scroll" id="support-restore" hidden>
-      <label>Код восстановления<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="4" minlength="4" pattern="[A-HJ-NP-Za-hj-np-z2-9]{4}" required></label>
-      <p class="support-hint">Код из четырёх символов действует семь дней.</p>
-      <button class="button" type="submit">Восстановить чат</button>
-      <button class="support-text" id="support-back-form" type="button">К новому обращению</button>
-    </form>
-    <section class="support-conversation" id="support-conversation" aria-label="Переписка с поддержкой" hidden>
-      <div class="support-history" id="support-history" hidden>
-        <label>Обращение<select id="support-tickets"></select></label>
-        <button class="support-text" id="support-more-tickets" type="button" hidden>Ещё обращения</button>
-      </div>
-      <section class="support-recovery" id="support-recovery" aria-labelledby="support-recovery-title" hidden>
-        <div class="support-recovery-head">
-          <h3 id="support-recovery-title">Сохраните код</h3>
-          <time id="support-expiry"></time>
-        </div>
-        <div class="support-recovery-actions">
-          <input id="support-code" aria-label="Ваш код восстановления" readonly>
-          <button class="support-text" id="support-copy" type="button">Скопировать</button>
-          <button class="support-text" id="support-hide-code" type="button">Готово</button>
-        </div>
-      </section>
-      <button class="support-text support-show-code" id="support-show-code" type="button">Показать код восстановления</button>
-      <div class="support-log support-scroll" id="support-log" role="log" aria-label="Сообщения поддержки" tabindex="0"></div>
-      <form class="support-composer" id="support-composer">
-        <textarea name="body" rows="1" maxlength="4000" required aria-label="Сообщение поддержке" placeholder="Сообщение…"></textarea>
-        <button class="button" type="submit">Отправить</button>
-      </form>
-      <div class="support-closed" id="support-closed" hidden><button class="button" id="support-restart" type="button">Новое обращение</button></div>
-    </section>
-    <p class="support-feedback" id="support-feedback" role="status"></p>
-  </dialog>
+  <template id="support-embed">
+    <script type="module" src="https://help.megapolis.media/websites/widget/v1.js"></script>
+    <megapolis-support header-color="#842B31"></megapolis-support>
+  </template>
 
   <dialog class="scene-dialog scene-dialog--postcard" id="scene-postcard" aria-labelledby="announce-title">
     <form method="dialog"><button type="submit" class="close" aria-label="Закрыть открытку" autofocus>×</button></form>
