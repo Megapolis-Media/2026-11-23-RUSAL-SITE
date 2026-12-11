@@ -35,7 +35,10 @@ test('the footer support link has a safe public fallback without JavaScript', as
     assert.ok(link.includes('target="_blank"'))
     assert.ok(link.includes('rel="noopener noreferrer"'))
   }
-  assert.match(html, /<template id="support-embed">\s*<script type="module" src="https:\/\/help\.megapolis\.media\/websites\/widget\/v1\.js"><\/script>\s*<megapolis-support header-color="#[A-F0-9]{6}"><\/megapolis-support>\s*<\/template>/)
+  const footerGroup = html.match(/<div class="footer-support">([\s\S]*?)<\/div>/)?.[1]
+  assert.ok(footerGroup)
+  assert.match(footerGroup, /<template id="support-embed">\s*<script type="module" src="https:\/\/help\.megapolis\.media\/websites\/widget\/v1\.js"><\/script>\s*<megapolis-support><\/megapolis-support>\s*<\/template>/)
+  assert.match(footerGroup, /data-support-open[\s\S]+class="footer-megapolis"/)
 })
 
 test('source copies configure support without a local API or key and can hide the footer button', () => {
@@ -63,6 +66,7 @@ test('only a working shared module replaces the portal link for the browser orig
   const link = { hidden: false }
   const scripts = []
   let added, defined = false
+  const platformSheet = {}
   const widget = { remove() { added = undefined } }
   const component = { localName: 'megapolis-support', cloneNode: () => widget }
   const moduleSource = { type: 'module', src: supportPortalUrl + 'widget/v1.js' }
@@ -71,7 +75,10 @@ test('only a working shared module replaces the portal link for the browser orig
     after(node) { added = node },
   }
   try {
-    globalThis.window = { location: { origin, href: origin + '/' }, customElements: { get: () => defined } }
+    class CSSStyleSheet {
+      replaceSync(source) { this.source = source }
+    }
+    globalThis.window = { location: { origin, href: origin + '/' }, CSSStyleSheet, customElements: { get: () => defined } }
     globalThis.document = {
       querySelectorAll: () => [link], getElementById: () => template, createElement: () => ({}),
       head: { append: script => scripts.push(script) },
@@ -94,7 +101,14 @@ test('only a working shared module replaces the portal link for the browser orig
 
     defined = true
     scripts[0].onload()
+    assert.equal(added, undefined)
+    assert.equal(link.hidden, false)
+
+    widget.shadowRoot = { adoptedStyleSheets: [platformSheet] }
+    scripts[0].onload()
     assert.equal(added, widget)
+    assert.equal(widget.shadowRoot.adoptedStyleSheets[0], platformSheet)
+    assert.match(widget.shadowRoot.adoptedStyleSheets[1].source, /--green: var\(--red\)/)
     assert.equal(link.hidden, true)
     support.configure({ supportEnabled: false })
     assert.equal(added, undefined)

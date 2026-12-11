@@ -173,17 +173,19 @@
       </section>
     </div>
   </main>
-  <footer class="footer">
+  <footer class="footer" id="footer">
     <div class="wrap footer-inner">
       <a class="footer-rusal brand--white" href="#top" aria-label="РУСАЛ, наверх"><img src="/assets/rusal.png" alt="РУСАЛ" width="461" height="212"></a>
-      <img class="footer-megapolis" src="/assets/megapolis-media.svg" alt="Мегаполис Медиа" width="489" height="103">
-      <a class="support-launcher" href="https://help.megapolis.media/websites/" target="_blank" rel="noopener noreferrer" data-support-open aria-label="Техническая поддержка — откроется в новой вкладке">Техническая поддержка</a>
+      <div class="footer-support">
+        <template id="support-embed">
+          <script type="module" src="https://help.megapolis.media/websites/widget/v1.js"></script>
+          <megapolis-support></megapolis-support>
+        </template>
+        <a class="support-launcher" href="https://help.megapolis.media/websites/" target="_blank" rel="noopener noreferrer" data-support-open aria-label="Поддержка — откроется в новой вкладке"><span class="support-icon" aria-hidden="true"></span>Поддержка</a>
+        <img class="footer-megapolis" src="/assets/megapolis-media.svg" alt="Мегаполис Медиа" width="489" height="103">
+      </div>
     </div>
   </footer>
-  <template id="support-embed">
-    <script type="module" src="https://help.megapolis.media/websites/widget/v1.js"></script>
-    <megapolis-support header-color="#842B31"></megapolis-support>
-  </template>
 
   <dialog class="scene-dialog scene-dialog--postcard" id="scene-postcard" aria-labelledby="announce-title">
     <form method="dialog"><button type="submit" class="close" aria-label="Закрыть открытку" autofocus>×</button></form>

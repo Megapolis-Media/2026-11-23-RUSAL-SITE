@@ -1,4 +1,32 @@
-.support-launcher { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #ecc689; border-radius: 8px; padding: .7rem 1rem; min-height: 44px; background: #842b31; color: #fffaf2; font: inherit; font-weight: 750; line-height: 1.4; text-align: center; text-decoration: none; box-shadow: 0 2px 6px #07101d26; cursor: pointer; }
-.support-launcher:hover { background: #6d2026; border-color: #ffdfaa; }
-.support-launcher:focus-visible { outline: 3px solid #ecc689; outline-offset: 4px; }
 .footer-inner { flex-wrap: wrap; gap: 1rem; }
+.footer-support { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem; min-width: 0; max-width: 100%; }
+.support-launcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 20px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font: 650 14px/1.5 system-ui, sans-serif;
+  text-decoration: none;
+}
+.support-launcher:hover { background: var(--red-dark); }
+.support-launcher:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.support-icon { position: relative; width: 17px; height: 13px; border: 1.5px solid currentColor; border-radius: 5px; }
+.support-icon::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  bottom: -3px;
+  width: 4px;
+  height: 4px;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  background-color: var(--red);
+  transform: skewY(-32deg);
+}
+.support-launcher:hover .support-icon::after { background-color: var(--red-dark); }
