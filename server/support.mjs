@@ -17,6 +17,7 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   const text = (value, min, max) => typeof value === 'string' && value.length >= min && value.length <= max
   const integer = (value, min = 1) => Number.isSafeInteger(value) && value >= min
+  const timestamp = value => text(value, 1, 80) && Number.isFinite(Date.parse(value))
   function json(data, status = 200) {
     return Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } })
   }
@@ -103,12 +104,13 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
     return { token: value.visitorToken, visitor: visitor(value.visitor) }
   }
   function ticket(value) {
-    if (!object(value) || !integer(value.id) || !text(value.ticketId, 1, 80) || !text(value.subject, 1, 300) || !statuses.has(value.status)) return invalid()
-    return { id: value.id, ticketId: value.ticketId, subject: value.subject, status: value.status }
+    if (!object(value) || !integer(value.id) || !text(value.ticketId, 1, 80) || !text(value.subject, 1, 300) || !statuses.has(value.status) ||
+        !timestamp(value.createdAt) || (value.closedAt != null && !timestamp(value.closedAt))) return invalid()
+    return { id: value.id, ticketId: value.ticketId, subject: value.subject, status: value.status, createdAt: value.createdAt, closedAt: value.closedAt ?? null }
   }
   function message(value) {
     if (!object(value) || !integer(value.id) || value.thread !== 'client' || !text(value.authorType, 1, 40) ||
-        !text(value.authorName, 0, 120) || !text(value.body, 1, 12000) || !text(value.createdAt, 1, 80) || !Number.isFinite(Date.parse(value.createdAt))) return invalid()
+        !text(value.authorName, 0, 120) || !text(value.body, 1, 12000) || !timestamp(value.createdAt)) return invalid()
     return { id: value.id, thread: 'client', authorType: value.authorType, authorName: value.authorName, body: value.body, createdAt: value.createdAt }
   }
   function page(value, messages = false) {
@@ -231,7 +233,11 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
       }
       if (action === 'tickets' && !write) {
         const before = cursor(url, 'before')
-        return respond(page(await platform(settings, '/tickets?limit=30' + (before ? '&before=' + before : ''), active.token)))
+        const size = cursor(url, 'limit') || '30'
+        if (Number(size) > 100) throw new SupportError(400, 'Некорректный размер страницы переписки.')
+        const query = new URLSearchParams({ limit: size })
+        if (before) query.set('before', before)
+        return respond(page(await platform(settings, '/tickets?' + query, active.token)))
       }
       if (action === 'tickets') {
         const data = await input(request, ['subject', 'body', 'clientRequestId', 'contactEmail'])
@@ -241,7 +247,8 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
           payload.contactEmail = contactEmail(data.contactEmail)
         }
         const result = await platform(settings, '/tickets', active.token, payload)
-        return respond({ ticket: ticket(result?.ticket) }, 201)
+        if (!Array.isArray(result?.messages) || result.messages.length > 100) return invalid()
+        return respond({ ticket: ticket(result.ticket), messages: result.messages.map(message) }, 201)
       }
       const resource = '/tickets/' + match[1] + '/messages'
       if (!write) {
@@ -268,8 +275,8 @@ export function createSupportBridge(upstreamFetch = globalThis.fetch) {
       const result = page(value)
       result.tickets = result.tickets.map((item, index) => {
         const source = value.tickets[index]
-        if (!text(source.visitorName, 0, 120) || !text(source.createdAt, 1, 80) || !Number.isFinite(Date.parse(source.createdAt))) return invalid()
-        return { ...item, visitorName: source.visitorName, createdAt: source.createdAt }
+        if (!text(source.visitorName, 0, 120)) return invalid()
+        return { ...item, visitorName: source.visitorName }
       })
       return json({ ...result, portalUrl: settings.base.replace(/\/api\/v1$/, '/support') })
     } catch (error) { return failure(error) }
