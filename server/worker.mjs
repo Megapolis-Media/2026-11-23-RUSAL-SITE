@@ -19,6 +19,17 @@ const maxDefault = 'https://max.ru/u/f9LHodD0cOJ6PumvLtqvR1lmCM2Ba7pXV1cQtBHAm0l
 const linkLength = 2000
 const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src https://facecast.net https://*.facecast.net https://facecast.ru https://*.facecast.ru; media-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'self'"
 const security = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' }
+const metrikaOrigin = 'https://rusal.knzteam.ru'
+const metrikaTag = 'https://mc.yandex.ru/metrika/tag.js'
+const metrikaId = /^[1-9]\d{0,14}$/
+const metrikaProbePolicy = `default-src 'none'; script-src 'self' ${metrikaTag}; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts`
+
+function metrikaSettings(value) {
+  let settings
+  try { settings = JSON.parse(value || '{}') } catch { settings = {} }
+  const id = typeof settings?.id === 'string' && metrikaId.test(settings.id) ? settings.id : ''
+  return { id, enabled: Boolean(id && settings.enabled === true), webvisor: settings?.webvisor === true }
+}
 
 function rows(db, sql, ...params) {
   return db.prepare(sql).bind(...params).all().then(result => result.results)
@@ -62,7 +73,7 @@ function facecastLink(value) {
 
 async function config(env, now = Date.now()) {
   const saved = env.DB ? Object.fromEntries((await rows(env.DB,
-    "SELECT name, value FROM settings WHERE name IN ('chat', 'broadcast_links', 'greetings_links', 'support')"
+    "SELECT name, value FROM settings WHERE name IN ('chat', 'broadcast_links', 'greetings_links', 'support', 'metrika')"
   )).map(row => [row.name, row.value])) : {}
   const broadcast = JSON.parse(saved.broadcast_links || '{}')
   const greetings = JSON.parse(saved.greetings_links || '{}')
@@ -89,6 +100,7 @@ async function config(env, now = Date.now()) {
       broadcast: { facecastUrl: videoUrl, radioUrl: broadcast.radioUrl || '', radioEnabled: broadcast.radioEnabled !== false },
       defaultSources,
       greetings: { maxUrl },
+      metrika: metrikaSettings(saved.metrika),
     },
   }
 }
@@ -359,6 +371,19 @@ async function admin(request, env, url, supportBridge) {
   }
   if (request.method === 'POST' && pathname === '/api/admin/broadcast') return await saveBroadcast(request, env)
   if (request.method === 'POST' && pathname === '/api/admin/greetings') return await saveGreetings(request, env)
+  if (request.method === 'POST' && pathname === '/api/admin/metrika') {
+    const data = await formData(request, 1024)
+    const rawId = data?.get('id')
+    const id = typeof rawId === 'string' ? rawId.trim() : null
+    const enabled = data?.get('enabled')
+    const webvisor = data?.get('webvisor')
+    if (![enabled, webvisor].every(value => value === 'true' || value === 'false') ||
+        (id !== '' && !metrikaId.test(id)) || (enabled === 'true' && !id)) {
+      return fail(400, 'Укажите номер счётчика цифрами и проверьте настройки Метрики.')
+    }
+    await change(env.DB, upsert, 'metrika', JSON.stringify({ id, enabled: enabled === 'true', webvisor: webvisor === 'true' }))
+    return json({ ok: true })
+  }
   if (request.method === 'POST' && pathname === '/api/admin/support-settings') {
     const data = await formData(request, 1024)
     const enabled = data?.get('enabled')
@@ -431,12 +456,25 @@ export function createWorker(assetResponse, supportBridge = createSupportBridge(
             return new Response(null, { status: 302, headers: { Location: supportLink(url.origin), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
           }
           const homepage = path === '/' || path === '/index.html'
+          const homepageConfig = homepage ? await config(env) : null
           let policy = csp
           if (homepage) policy = csp.replace("script-src 'self'", "script-src 'self' https://help.megapolis.media/websites/widget/v1.js")
-          if (['/admin', '/admin/', '/admin.html'].includes(path)) policy = csp.replace("img-src 'self'", "img-src 'self' blob:")
+          if (homepage && url.origin === metrikaOrigin) {
+            const collectors = 'https://mc.yandex.ru https://mc.yandex.com https://*.mc.yandex.ru https://*.mc.yandex.com'
+            const webvisor = 'https://mc.webvisor.com https://mc.webvisor.org'
+            policy = policy.replace('https://help.megapolis.media/websites/widget/v1.js',
+              'https://help.megapolis.media/websites/widget/v1.js https://mc.yandex.ru/metrika/ https://yastatic.net/s3/metrika/')
+              .replace("connect-src 'self'", "connect-src 'self' " + collectors + ' ' + webvisor + ' wss://mc.yandex.ru wss://mc.webvisor.com wss://mc.webvisor.org')
+              .replace("img-src 'self'", "img-src 'self' " + collectors)
+              .replace('frame-src ', "worker-src 'self' blob:; frame-src blob: https://mc.yandex.ru " + webvisor + ' ')
+          }
+          if (['/admin', '/admin/', '/admin.html'].includes(path)) {
+            policy = csp.replace("img-src 'self'", "img-src 'self' blob:").replace("frame-src ", "frame-src 'self' ")
+          }
+          if (path === '/metrika-probe.html') policy = metrikaProbePolicy
           const asset = await assetResponse(path, request.method, { ...security, 'Content-Security-Policy': policy }, request.headers.get('Range'))
           if (!asset) return fail(404, 'Страница не найдена.')
-          if (request.method === 'GET' && homepage && !(await config(env)).supportEnabled) {
+          if (request.method === 'GET' && homepageConfig && !homepageConfig.supportEnabled) {
             // Apply the stored setting before paint, including when JavaScript is unavailable.
             return new Response((await asset.text()).replaceAll('data-support-open', 'data-support-open hidden'), { status: asset.status, headers: asset.headers })
           }
@@ -450,7 +488,9 @@ export function createWorker(assetResponse, supportBridge = createSupportBridge(
         }
         if (path === '/api/config' && request.method === 'GET') {
           const { adminSettings, chatReady, chatEnabled, ...publicConfig } = await config(env)
+          const { id, webvisor, enabled } = adminSettings.metrika
           const response = json({ ...publicConfig,
+            metrika: enabled && url.origin === metrikaOrigin ? { id, webvisor, origin: metrikaOrigin } : null,
             supportWidgetOrigin: publicConfig.supportEnabled ? supportBridge.widgetOrigin(request, env) : null })
           if (!/(?:^|;\s*)rusal_client=[a-f0-9-]{36}(?:;|$)/.test(request.headers.get('Cookie') || '')) {
             const secure = url.protocol === 'https:' ? '; Secure' : ''

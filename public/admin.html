@@ -34,6 +34,7 @@
         <button type="button" role="tab" id="broadcast-tab" aria-controls="admin-broadcast" aria-selected="false" tabindex="-1">Эфир и радио</button>
         <button type="button" role="tab" id="greetings-tab" aria-controls="admin-greetings" aria-selected="false" tabindex="-1">Видеопоздравления</button>
         <button type="button" role="tab" id="support-tab" aria-controls="admin-support" aria-selected="false" tabindex="-1">Техподдержка</button>
+        <button type="button" role="tab" id="metrika-tab" aria-controls="admin-metrika" aria-selected="false" tabindex="-1">Яндекс.Метрика</button>
       </div>
       <section id="admin-chat" role="tabpanel" aria-labelledby="chat-tab">
         <section class="admin-card" id="chat-moderation" aria-labelledby="chat-moderation-title">
@@ -106,6 +107,26 @@
           <label>Ссылка на MAX <input name="maxUrl" type="url" maxlength="2000" autocomplete="off"></label>
           <p class="admin-help">Эта ссылка используется в шапке сайта и в окне видеопоздравлений.</p>
           <button class="button" type="submit">Сохранить</button>
+        </form>
+      </section>
+      <section class="admin-card" id="admin-metrika" role="tabpanel" aria-labelledby="metrika-tab" hidden>
+        <div class="admin-heading">
+          <h2>Яндекс.Метрика</h2>
+          <a id="metrika-dashboard" class="text-button" target="_blank" rel="noopener noreferrer" hidden>Открыть счётчик в Метрике</a>
+        </div>
+        <form class="admin-form" id="metrika-form" method="post">
+          <label>Номер счётчика <input name="id" type="text" inputmode="numeric" pattern="[1-9][0-9]{0,14}" maxlength="15" autocomplete="off"></label>
+          <label><span>Включить Яндекс.Метрику на сайте</span><input name="enabled" type="checkbox"></label>
+          <label><span>Включить Вебвизор</span><input name="webvisor" type="checkbox"></label>
+          <label for="metrika-import">Импорт кода счётчика из TXT</label>
+          <input id="metrika-import" type="file" accept=".txt,text/plain" aria-describedby="metrika-import-help">
+          <p class="admin-help" id="metrika-import-help">Из файла берутся номер счётчика и настройка Вебвизора. Чтобы применить их на сайте, нажмите «Сохранить».</p>
+          <p class="form-status" id="metrika-status" role="status"></p>
+          <div class="admin-actions">
+            <button class="button" type="submit">Сохранить</button>
+            <button class="text-button" id="metrika-check" type="button">Проверить подключение</button>
+          </div>
+          <p class="admin-help">Проверка загружает и запускает счётчик без отправки визита. Поступление данных смотрите в кабинете Метрики.</p>
         </form>
       </section>
     </div>
