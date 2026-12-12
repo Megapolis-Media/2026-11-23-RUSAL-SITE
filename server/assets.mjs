@@ -1,5 +1,5 @@
 const extension = /\.(html|css|js|webp|jpg|png|svg|woff2|mp4)$/
-const allowed = /^\/(?:(?:index|admin)\.html|[\w-]+\.(?:css|js)|assets\/[\w-]+\.(?:webp|jpg|png|svg|woff2|mp4))$/
+const allowed = /^\/(?:(?:index|admin|metrika-probe)\.html|[\w-]+\.(?:css|js)|assets\/[\w-]+\.(?:webp|jpg|png|svg|woff2|mp4))$/
 const types = {
   html: 'text/html; charset=utf-8',
   css: 'text/css; charset=utf-8',

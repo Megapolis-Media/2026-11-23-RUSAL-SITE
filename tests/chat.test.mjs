@@ -37,13 +37,13 @@ async function fixture(t) {
       },
     },
   }
-  const worker = createWorker(async (path, method) => {
+  const worker = createWorker(async (path, method, headers) => {
     const entry = entryFor(path)
     if (!entry) return null
-    try { return new Response(method === 'HEAD' ? null : await readFile(new URL('../public' + entry, import.meta.url))) }
+    try { return new Response(method === 'HEAD' ? null : await readFile(new URL('../public' + entry, import.meta.url)), { headers }) }
     catch (error) { if (error.code === 'ENOENT') return null; throw error }
   })
-  const request = (path, options = {}) => worker.fetch(new Request('https://rusal.test' + path, options), env)
+  const request = (path, options = {}, origin = 'https://rusal.test') => worker.fetch(new Request(origin + path, options), env)
   const submit = (id = crypto.randomUUID()) => request('/api/chat', {
     method: 'POST', body: new URLSearchParams({ id, first: 'Иван', last: 'Тестов', company: 'Тест', message: 'С праздником!' }),
   })
@@ -93,6 +93,45 @@ test('removed policy pages and public API return 404', async t => {
   for (const path of ['/chat-policy', '/chat-policy/', '/chat-policy.html', '/chat-policy.js', '/chat-consent', '/chat-consent/', '/chat-consent.html', '/api/chat-policy']) {
     assert.equal((await request(path)).status, 404, path)
   }
+})
+
+test('only an authenticated admin can save Metrika, and only the public origin receives enabled settings', async t => {
+  const { database, request } = await fixture(t)
+  const site = 'https://rusal.knzteam.ru'
+  const settings = { id: '12345678', enabled: 'true', webvisor: 'true' }
+  const save = (fields, headers) => request('/api/admin/metrika', { method: 'POST', headers, body: new URLSearchParams(fields) })
+  const publicConfig = async origin => (await (await request('/api/config', {}, origin)).json()).metrika
+  assert.equal(await publicConfig(site), null)
+  assert.equal((await save(settings)).status, 401)
+
+  const login = await request('/api/admin/login', { method: 'POST', headers: { Authorization: 'Bearer test-admin-password' } })
+  const { token } = await login.json()
+  const headers = { Authorization: 'Bearer ' + token }
+  assert.equal((await save(settings, { ...headers, Origin: 'https://other.test' })).status, 403)
+  assert.equal((await save({ ...settings, id: '0' }, headers)).status, 400)
+  assert.equal((await save(settings, headers)).status, 200)
+  assert.deepEqual(await publicConfig(site), { id: '12345678', webvisor: true, origin: site })
+  assert.equal(await publicConfig('http://127.0.0.1:3000'), null)
+  assert.equal(await publicConfig('https://rusal.test'), null)
+
+  assert.equal((await save({ ...settings, id: '', enabled: 'true' }, headers)).status, 400)
+  assert.equal((await save({ ...settings, id: 'other' }, headers)).status, 400)
+  assert.equal((await save({ ...settings, enabled: 'false' }, headers)).status, 200)
+  assert.equal(await publicConfig(site), null)
+  const stored = JSON.parse(database.prepare("SELECT value FROM settings WHERE name = 'metrika'").get().value)
+  assert.deepEqual(stored, { id: '12345678', enabled: false, webvisor: true })
+  const state = await (await request('/api/admin/state', { headers })).json()
+  assert.deepEqual(state.metrika, stored)
+})
+
+test('admin diagnostic allows the official tag but blocks analytics network traffic', async t => {
+  const { request } = await fixture(t)
+  const csp = async (path, origin) => (await request(path, {}, origin)).headers.get('Content-Security-Policy')
+  assert.match(await csp('/metrika-probe.html'), /script-src 'self' https:\/\/mc\.yandex\.ru\/metrika\/tag\.js;/)
+  assert.match(await csp('/metrika-probe.html'), /connect-src 'none'; img-src 'none';.*sandbox allow-scripts$/)
+  assert.doesNotMatch(await csp('/admin', 'https://rusal.knzteam.ru'), /mc\.yandex\.ru/)
+  assert.doesNotMatch(await csp('/index.html', 'http://127.0.0.1:3000'), /mc\.yandex\.ru/)
+  assert.match(await csp('/index.html', 'https://rusal.knzteam.ru'), /https:\/\/mc\.yandex\.ru\/metrika\//)
 })
 
 test('admin session, chat settings and moderation work without the policy editor', async t => {

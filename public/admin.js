@@ -1,10 +1,13 @@
 import { createAdminSupport } from './admin-support.js'
+import { createAdminMetrika } from './admin-metrika.js'
 
 const get = id => document.getElementById(id)
 const centralSupport = createAdminSupport(adminApi)
 const login = get('admin-login')
 const chatSettings = get('admin-chat-settings')
 const supportSettings = get('support-settings-form')
+const metrikaForm = get('metrika-form')
+const metrika = createAdminMetrika(metrikaForm)
 const chatFilter = get('chat-filter')
 const messages = get('admin-messages')
 const broadcast = get('broadcast-form')
@@ -207,6 +210,7 @@ async function loadMusic(older = false) {
 }
 
 function loadForms(state) {
+  metrika.load(state.metrika)
   chatSettings.elements.chat.value = state.chatEnabled ? 'open' : 'closed'
   supportSettings.elements.enabled.checked = state.supportEnabled
   broadcast.elements.radioEnabled.checked = state.broadcast.radioEnabled
@@ -253,6 +257,7 @@ function clearAdmin() {
   chatCursor = null
   musicCursor = null
   centralSupport.reset()
+  metrika.load()
   resetTabs()
   chatFilter.value = 'active'
   for (const form of [chatSettings, supportSettings, broadcast, greetings]) form.reset()
@@ -289,6 +294,7 @@ function bindSettings(form, path, afterSave, serialize = form => new URLSearchPa
 
 bindSettings(chatSettings, 'chat-settings', loadChat)
 bindSettings(supportSettings, 'support-settings', null, form => new URLSearchParams({ enabled: String(form.elements.enabled.checked) }))
+bindSettings(metrikaForm, 'metrika', metrika.saved, metrika.serialize)
 bindSettings(broadcast, 'broadcast')
 bindSettings(greetings, 'greetings')
 chatFilter.addEventListener('change', () => {
